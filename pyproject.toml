@@ -1,0 +1,79 @@
+[project]
+name = "familylifeos"
+version = "0.0.0"
+description = "An India-first family operating system: a kernel and modules on Digital Public Infrastructure, run against simulators"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alembic>=1.18",
+    "asyncpg>=0.31",
+    "fastapi>=0.120",
+    "httpx>=0.28",
+    "pydantic>=2.12",
+    "redis>=7.0",
+    "sqlalchemy>=2.0",
+    "structlog>=25.5",
+    "uvicorn>=0.38",
+]
+
+[dependency-groups]
+dev = [
+    "coverage>=7.12",
+    "import-linter>=2.7",
+    "pre-commit>=4.5",
+    "pytest>=9.0",
+    "pytest-asyncio>=1.3",
+    "pytest-playwright>=0.7",
+    "ruff>=0.14",
+    "testcontainers>=4.13",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["familylifeos", "modules"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+force-exclude = true  # pre-commit passes file names, which would otherwise skip the excludes below
+extend-exclude = ["*.md"]  # specs hold Python blocks; ruff must never rewrite a frozen document
+
+[tool.ruff.format]
+exclude = ["tools/**"]  # written before this file; reformatting them is its own change
+
+[tool.ruff.lint]
+extend-select = ["I", "UP", "B", "S", "DTZ"]
+
+[tool.ruff.lint.per-file-ignores]
+"tools/**" = ["S", "UP"]
+"tests/**" = ["S101", "S603", "S607"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+# Module Registry section 7.1, layer 1. tests/unit/test_import_contracts.py proves each contract
+# breaks on a violation, so an empty modules/ folder does not make them pass by accident.
+[tool.importlinter]
+root_packages = ["familylifeos", "modules"]
+
+[[tool.importlinter.contracts]]
+name = "Modules do not import the kernel"
+type = "forbidden"
+source_modules = ["modules"]
+forbidden_modules = ["familylifeos.kernel"]
+
+[[tool.importlinter.contracts]]
+name = "Modules do not import each other"
+type = "independence"
+modules = ["modules.*"]
+
+[[tool.importlinter.contracts]]
+name = "The SDK does not import the kernel"
+type = "layers"
+layers = ["familylifeos.kernel", "familylifeos.sdk"]
