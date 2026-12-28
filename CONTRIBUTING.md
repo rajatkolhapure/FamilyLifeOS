@@ -1,6 +1,6 @@
 # Contributing to FamilyLifeOS
 
-Thank you for looking. This guide is for people from outside the project. The founder's AI agents follow [AGENTS.md](AGENTS.md) and [coordination/README.md](coordination/README.md) instead, and you can skip both.
+Thank you for looking. This guide is all you need. [AGENTS.md](AGENTS.md) and [coordination/README.md](coordination/README.md) are for work on the core, and you can skip both.
 
 ## What helps today
 
@@ -43,11 +43,11 @@ If something real slips in, don't delete it quietly. [Report it privately](SECUR
 
 6. **Open a pull request.** Say what changed, why, and how you tested it. One issue per pull request, please.
 
-An AI agent usually reviews first and a person decides. The founder personally merges every change, so a reply can take a while. If you've heard nothing and want to know why, ask on the pull request.
+An automated review usually comes first. The founder then decides and merges every change personally, so a reply can take a while. If you've heard nothing and want to know why, ask on the pull request.
 
 ## Using AI tools
 
-You may. This project is largely built with them. You answer for every line you submit, so read it, run it, and say in the pull request which parts a tool wrote. We close pull requests that their author can't explain.
+You may. You answer for every line you submit, so read it and run it first. We close pull requests that their author can't explain.
 
 ## What we can't take from outside
 

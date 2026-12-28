@@ -26,7 +26,7 @@ The demo starts a throwaway PostgreSQL 15, builds the database from the SQL prin
 
 ## How the project works
 
-People and AI agents who work on the core start with [AGENTS.md](AGENTS.md). It is the single set of instructions for humans and for every AI agent (Claude Code, Codex, Gemini in Antigravity) and lists the reading order, the non-negotiable invariants, the technology decisions and the known gaps. [coordination/README.md](coordination/README.md) is the working protocol: issues, labels, branches, cross-agent reviews, a status file and per-agent inboxes. The three agents' roles are in both (AGENTS.md §6).
+Work on the core starts with [AGENTS.md](AGENTS.md): the reading order, the non-negotiable invariants, the technology decisions and the known gaps. [coordination/README.md](coordination/README.md) is the working protocol for issues, branches and reviews.
 
 ## Documents
 
