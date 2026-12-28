@@ -13,7 +13,7 @@ PR #30 said "nothing was executed". Now it has been, with `uv run pytest tests/i
 
 **What holds.** All of DM §3 builds in the order §9.4 gives, and the §8 seed loads. PostgreSQL accepts every statement in Q1–Q12, §7.3 and §7.4. Three are not covered: the second page of Q8 is abbreviated in the document, and the Python in Q2 and Q12 is pseudocode. The §3.18 protocol gives one linear chain for two writers on an empty chain, two on an existing chain, and two rows in one transaction. A caller's own `audit_log` table captures nothing, and a stale hash is refused.
 
-**What does not.** I wrote v1.4, so the severity is yours to set.
+**What does not.** The severity is yours to set.
 
 1. **Outcome and time are outside the hash.** Changing `fsm_exit_state`, `timestamp` or `occurred_at` of an old row passes Q12. The formula covers `log_id`, `user_id`, `action`, `details` and `previous_hash` only (DM §3.6, invariant 22). My proposal is to hash them too, before any data exists.
 2. **Deleting the newest rows passes Q12.** Nothing compares the chain with `audit_chain_heads.last_seq` and `last_hash`. My proposal is to make that comparison the last step of Q12.
