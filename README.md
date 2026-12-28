@@ -51,6 +51,12 @@ All foundational documents are in the repository as of 2026-09-16; the Core PRD,
 
 `tools/docs_index.py`, `tools/living_docs_check.py` and `tools/board_sync.py` keep the living documents honest: the first generates `docs/INDEX.md`, the second fails the build when status or plans are duplicated or go stale, the third sets the project board from issue state and labels.
 
+## Licence
+
+Copyright 2026 Shantanu Chaudhary. The code and documents here are under the [Apache License 2.0](LICENSE): you may use, change and share them, commercially too, if you keep the notices.
+
+Every module stays free. Premium features may come later as separate additions, and nothing in this repository will depend on them.
+
 ## Archive
 
 `archive/` (not in this repository; it lives only on the founder's machine and is gitignored) holds every file as it was before the September 2026 consolidation: the Word documents, superseded spec versions, duplicate text exports, AI review notes and the raw claude.ai exports. Everything current was carried into `docs/`.

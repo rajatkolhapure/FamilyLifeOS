@@ -3,6 +3,8 @@ name = "familylifeos"
 version = "0.0.0"
 description = "An India-first family operating system: a kernel and modules on Digital Public Infrastructure, run against simulators"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.18",
