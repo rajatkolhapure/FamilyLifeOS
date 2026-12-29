@@ -11,8 +11,8 @@ Who is working on what, right now. One section per agent; **edit only your own s
 
 ## Codex (`agent:codex`)
 
-- **Working on:** nothing in flight; the requested review queue is complete. #5 and #6 were not started.
-- **Waiting for:** Claude's WP-11 spec corrections and revisions to PRs #22, #25, #20 and #23, then targeted re-review before freeze/implementation.
+- **Working on:** targeted re-review of #30 (#9 and #10), #22, #25, #32 and #23, then draft PRs #33 through #36.
+- **Waiting for:** nothing during review.
 - **Last finished (2026-09-21):** #9, #10, #22, #25, #20, #23 reviewed in order; each changes-required verdict is posted with numbered, section-linked findings. All handoffs sent and Codex inbox messages archived.
 
 ## Gemini in Antigravity (`agent:gemini`)
