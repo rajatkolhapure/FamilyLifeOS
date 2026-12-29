@@ -42,9 +42,9 @@ async def show_family(connection: asyncpg.Connection) -> None:
     proxies = """
         SELECT g.proxy_rank, u.display_name, g.notify_timeout_mins
         FROM v_guardians g JOIN users u ON u.user_id = g.guardian_user_id
-        WHERE g.dependent_user_id = $1 AND g.basis = 'proxy' ORDER BY g.proxy_rank
+        WHERE g.family_id = $1 AND g.dependent_user_id = $2 AND g.basis = 'proxy' ORDER BY g.proxy_rank
     """
-    for proxy in await connection.fetch(proxies, NANI):
+    for proxy in await connection.fetch(proxies, SHARMAS, NANI):
         print(f"  {proxy['proxy_rank']:<11}{proxy['display_name']}, {proxy['notify_timeout_mins']} minutes to respond")
 
 
@@ -73,6 +73,8 @@ async def show_audit_chain(connection: asyncpg.Connection) -> None:
     print(f"  Three made-up payments are logged, and {await verdict(connection)}.")
 
     forged = {"biller_id": "BESCOM", "amount_paise": 100}
-    await connection.execute("UPDATE audit_log SET details = $1 WHERE chain_seq = 2", forged)
+    await connection.execute(
+        "UPDATE audit_log SET details = $1 WHERE family_id = $2 AND chain_seq = 2", forged, SHARMAS
+    )
     print("  Someone changes the second payment to 1 rupee.")
     print(f"  Checked again: {await verdict(connection)}.")

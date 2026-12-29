@@ -43,9 +43,26 @@ async def append(connection: asyncpg.Connection) -> None:
     await audit_chain.append(connection, demo.SHARMAS, demo.PRIYA, "ROLE_CHANGED", {"user_id": str(demo.NANI)})
 
 
+async def entries(connection: asyncpg.Connection, family_id: uuid.UUID) -> list[asyncpg.Record]:
+    return await connection.fetch("SELECT * FROM audit_log WHERE family_id = $1 ORDER BY chain_seq", family_id)
+
+
 async def assert_linear_chain(connection: asyncpg.Connection, length: int) -> None:
     assert await audit_chain.first_broken_entry(connection, demo.SHARMAS) is None
-    assert await connection.fetchval("SELECT count(*) FROM audit_log") == length
+    assert len(await entries(connection, demo.SHARMAS)) == length
+
+
+async def add_second_family(connection: asyncpg.Connection) -> uuid.UUID:
+    """Create another made-up family with three audit entries of its own."""
+    family_id, user_id = uuid.uuid4(), uuid.uuid4()
+    await connection.execute("INSERT INTO families (family_id, family_name) VALUES ($1, 'Second Family')", family_id)
+    await connection.execute(
+        "INSERT INTO users (user_id, family_id, display_name, role) VALUES ($1, $2, 'Someone Else', 'managed')",
+        *(user_id, family_id),
+    )
+    for _ in range(3):
+        await audit_chain.append(connection, family_id, user_id, "ROLE_CHANGED", {"user_id": str(user_id)})
+    return family_id
 
 
 async def test_seed_holds_the_five_sharmas(connect: Connect) -> None:
@@ -110,16 +127,26 @@ async def test_a_hash_computed_against_an_old_head_is_refused(connect: Connect) 
 @pytest.mark.parametrize(
     ("change", "position"),
     [
-        ("UPDATE audit_log SET details = '{}' WHERE chain_seq = 2", 2),
-        ("DELETE FROM audit_log WHERE chain_seq = 2", 2),
+        ("UPDATE audit_log SET details = '{}' WHERE family_id = $1 AND chain_seq = 2", 2),
+        ("DELETE FROM audit_log WHERE family_id = $1 AND chain_seq = 2", 2),
     ],
 )
 async def test_verification_finds_changed_history(connect: Connect, change: str, position: int) -> None:
     connection = await connect()
     for _ in range(3):
         await append(connection)
-    await connection.execute(change)
+    await connection.execute(change, demo.SHARMAS)
     assert await audit_chain.first_broken_entry(connection, demo.SHARMAS) == position
+
+
+async def test_the_demo_changes_only_the_sharmas_entries(connect: Connect) -> None:
+    connection = await connect()
+    other = await add_second_family(connection)
+    before = await entries(connection, other)
+    await demo.show_audit_chain(connection)
+    assert await entries(connection, other) == before
+    assert await audit_chain.first_broken_entry(connection, other) is None
+    assert await audit_chain.first_broken_entry(connection, demo.SHARMAS) == 2
 
 
 async def test_demo_runs(postgres_url: str, capsys: pytest.CaptureFixture[str]) -> None:

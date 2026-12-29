@@ -22,7 +22,12 @@ SCHEMA_ORDER = (
 SEED_SECTION = "8"
 
 HEADING = re.compile(r"^#{2,3} (?P<number>\d+(?:\.\d+)?|Q\d+)\b")
-STATEMENT = re.compile(r"^(?:SELECT|INSERT|UPDATE|DELETE)\b")
+STATEMENT = re.compile(r"^(?:WITH|SELECT|INSERT|UPDATE|DELETE)\b", re.IGNORECASE)
+
+# The only two things in the query sections that are not complete SQL: the second page of Q8, which
+# starts "SELECT ...", and the Python loop of Q12, whose lines start with "#".
+ABBREVIATED_SECTION = "Q8"
+PSEUDOCODE_SECTION = "Q12"
 
 
 class Block(NamedTuple):
@@ -54,26 +59,30 @@ def read_blocks(text: str) -> list[Block]:
 
 def schema_blocks(blocks: list[Block]) -> list[Block]:
     """Return the DDL in the order it must run. A section the order does not know is an error, never skipped."""
-    ddl = {block.section: block for block in blocks if block.section.startswith("3.")}
-    if set(ddl) != set(SCHEMA_ORDER):
-        changed = sorted(set(ddl) ^ set(SCHEMA_ORDER))
+    ddl = [block for block in blocks if block.section.startswith("3.")]
+    if changed := sorted({block.section for block in ddl} ^ set(SCHEMA_ORDER)):
         raise SpecError(f"SCHEMA_ORDER and the Data Model disagree about sections {changed}")
-    return [ddl[section] for section in SCHEMA_ORDER]
+    return sorted(ddl, key=lambda block: SCHEMA_ORDER.index(block.section))  # stable: keeps the order in a section
 
 
 def operational_queries(blocks: list[Block]) -> list[Block]:
     """Return every statement of the section 5 queries and the section 7 jobs, without comments.
 
-    Statements the document abbreviates with "..." are left out, because they are not SQL.
+    Anything else in those sections is an error, so a statement cannot drop out of the check unseen.
     """
     queries = []
     for block in blocks:
         if not block.section.startswith(("Q", "7.")):
             continue
-        for statement in re.sub(r"--.*", "", block.sql).split(";"):
-            sql = statement.strip()
-            if STATEMENT.match(sql) and "..." not in sql:
-                queries.append(Block(block.section, sql))
+        text = re.sub(r"--.*", "", block.sql)
+        if block.section == PSEUDOCODE_SECTION:
+            text = re.sub(r"(?m)^#.*", "", text)
+        for sql in filter(None, map(str.strip, text.split(";"))):
+            if block.section == ABBREVIATED_SECTION and sql.startswith("SELECT ..."):
+                continue
+            if not STATEMENT.match(sql) or "..." in sql:
+                raise SpecError(f"Data Model section {block.section} holds something that is not a query: {sql[:60]!r}")
+            queries.append(Block(block.section, sql))
     return queries
 
 
