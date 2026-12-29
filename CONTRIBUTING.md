@@ -4,7 +4,7 @@ Thank you for looking. This guide is all you need. [AGENTS.md](AGENTS.md) and [c
 
 ## What helps today
 
-The design is written and the code has only just begun, so the useful jobs are small and mostly need no knowledge of the whole system. Open issues labelled [`good first issue`](https://github.com/shantanu2209/FamilyLifeOS/labels/good%20first%20issue) are ready to pick up. Each says what to do and how to check it.
+The design is written and the code has only just begun, so the useful jobs are small and mostly need no knowledge of the whole system. Open issues labelled [`good first issue`](https://github.com/shantanu2209/FamilyLifeOS/labels/good%20first%20issue) are ready to pick up. Each says what to do and how to check it. If that list is empty, run the [demo](README.md#run-it) on your computer and tell us in an issue what didn't work, or what wasn't clear.
 
 You don't have to write code. If you know how Account Aggregator, BBPS, ABDM, DigiLocker, ONDC or Bhashini works in practice, telling us where a document is wrong is worth as much as a patch. So is a clear Hindi, Kannada or Tamil sentence.
 
