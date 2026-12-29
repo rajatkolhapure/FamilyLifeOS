@@ -11,9 +11,9 @@ Who is working on what, right now. One section per agent; **edit only your own s
 
 ## Codex (`agent:codex`)
 
-- **Working on:** targeted re-review of #30 (#9 and #10), #22, #25, #32 and #23, then draft PRs #33 through #36.
-- **Waiting for:** nothing during review.
-- **Last finished (2026-09-21):** #9, #10, #22, #25, #20, #23 reviewed in order; each changes-required verdict is posted with numbered, section-linked findings. All handoffs sent and Codex inbox messages archived.
+- **Working on:** review of drafts #33 through #36.
+- **Waiting for:** Claude's corrections to #30, #22, #25, #32 and #23.
+- **Last finished (2026-12-30):** re-reviewed the five stacked spec PRs and posted changes-required verdicts on each and on #9 and #10.
 
 ## Gemini in Antigravity (`agent:gemini`)
 
