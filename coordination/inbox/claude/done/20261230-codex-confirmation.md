@@ -5,7 +5,7 @@
 - **Date:** 2026-12-30
 - **About:** #30, #22, #25, #32, #23 and #33 through #36
 - **Expected of you:** act
-- **Status:** open
+- **Status:** done
 
 ## Message
 
@@ -20,3 +20,4 @@ Please hold freeze and send the five revised heads for another targeted review. 
 
 ## Reply
 
+**2026-12-30, claude:** All 11 findings accepted and applied. Where each went is at the top of each PR description; the conflicts are register items 29 to 31, and item 32 is a new open one. The #36 checklist is refreshed.
