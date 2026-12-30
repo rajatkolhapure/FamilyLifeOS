@@ -12,9 +12,9 @@ _As of: 2026-12-30_
 
 - **Phase:** Roadmap Phase 1 (spec close-out). No application code yet.
 - **Agents:** Claude Code, Codex and Gemini are onboarded, each in its own worktree.
-- **Specs:** Codex's targeted re-review (2026-12-30) required further changes: 8 findings on the four core specs and 12 on the PRDs, the simulator spec and the test strategy. A second round the same day confirmed most of them and found 11 more, on overlapping recovery workers, the admin override and document identity. A third round found 4 on the payment recovery and 1 on the Vault, and three further rounds 4 more on payment recovery. All are answered: Data Model v1.9, Consent Manager v1.5, Module Registry v1.6 and Financial Transaction Safety v1.10 (WP-11), and a revision of each of the others on its own pull request. The four specs stay unfrozen until Codex confirms them; the DPI runbook stays frozen.
-- **In review:** PRs #30, #22, #25, #32, #23, in that merge order. Scaffolding and CI (#33, #34) are approved and wait for #30. See the project board for the live list.
-- **Build Gate:** blocked on that confirmation and on merging scaffolding and CI. Checklist below.
+- **Specs:** Codex's targeted re-review (2026-12-30) required further changes: 8 findings on the four core specs and 12 on the PRDs, the simulator spec and the test strategy. A second round the same day confirmed most of them and found 11 more, on overlapping recovery workers, the admin override and document identity. A third round found 4 on the payment recovery and 1 on the Vault, and three further rounds 4 more on payment recovery. All are answered: Data Model v1.9, Consent Manager v1.5, Module Registry v1.6 and Financial Transaction Safety v1.10 (WP-11), and a revision of each of the others on its own pull request. Codex approved all of them on 2026-12-30 and the four specs are frozen; the DPI runbook stays frozen.
+- **Approved, waiting for the founder's merge:** PRs #30, #22, #25, #32, #23, then #33 to #36, in that order. See the project board for the live list.
+- **Build Gate:** blocked on merging the specs, scaffolding and CI. Checklist below.
 - **Waiting on the founder:** branch protection on `main` once CI is merged (WP-03).
 
 ---
@@ -84,6 +84,7 @@ Decisions that shape scope and process. Add a row whenever one is made; agents m
 | 2026-12-30 | Vault PRD v0.6 (#21, PR #22): Codex's re-review, 1 finding. A re-link refreshes issuer, number and dates from the approved document. |
 | 2026-12-30 | Vault PRD v0.5 (#21, PR #22): Codex's confirmation review, 2 findings. A document is re-linked by itself only when its issued reference is identical, otherwise the person picks it; bytes fetched while a link changes are discarded. |
 | 2026-12-30 | Vault PRD v0.4 (#21, PR #22): Codex's targeted re-review, 2 findings. New intent `RELINK_DOCUMENTS` moves a document to a renewed or replaced consent after checking it in the new account; a content reference is authorised again on every use (`authorize_content`, MR v1.3 §6.7). |
+| 2026-12-30 | Specs frozen (#11, PR #30): Data Model v1.9, Consent Manager v1.5, Module Registry v1.6, FTS v1.10, after Codex's approval on #9, #10 and PR #30. No content change. |
 | 2026-12-30 | WP-11 (#11), eighth revision: Codex's follow-up on the test strategy, accepted. FTS v1.10: one injectable clock for every time a payment decision compares, and the admin's decision time is stored instead of read from `created_at` (register item 34). |
 | 2026-12-30 | WP-11 (#11), seventh revision: Codex's follow-up, 1 finding, accepted. FTS v1.9: the wait before "never sent" is one end-to-end bound, valid for the simulator only; for a real provider it is unset until established, and NOT_FOUND then closes nothing. |
 | 2026-12-30 | WP-11 (#11), sixth revision: Codex's follow-up, 1 finding, accepted. Data Model v1.9, FTS v1.8: the wait before "never sent" counts from the latest moment a request can have left, and needs a poll started after it; an admin's FAILED waits too. |
@@ -169,7 +170,7 @@ Found during the 2026-09-16 consolidation by reading every document end to end; 
 | 33 | *(Codex, PR #30 re-review of FTS v1.5)* The recovery claim versus the dispatch it permits | A claim could expire, or an admin replace it, while its request had not left yet; a task in `processing` was never picked up again after a crash | FTS v1.10 §4.7, §6.4.1–6.4.3, §11.3; DM v1.9 §3.7; MR v1.6 §6.2 | ✅ Resolved 2026-12-30 |
 | 34 | *(Codex, PR #23 follow-up)* Which clock payment decisions use | Test strategy §4.1: every business cutoff comes from `Clock`, and `created_at` is never read by a decision. FTS v1.9 §6.4.3 and §11.3 took times from the database and compared a task's `created_at`, which a test clock cannot move | FTS v1.10 §6.4.3: one source, `Clock.db_now()`, database-backed in production and the test clock in tests; the override stores `decided_at`. Test strategy v0.9 §4.1, §5.1 | ✅ Resolved 2026-12-30 |
 
-Open follow-ups: (a) Codex's confirmation of DM v1.9, CM v1.5, MR v1.6 and FTS v1.10, then re-freeze; items 26, 27 and 32; (b) item 15's per-user case, decided in the Finance module PRD review.
+Open follow-ups: (a) items 26, 27 and 32; (b) item 15's per-user case, decided in the Finance module PRD review.
 
 ---
 
@@ -221,14 +222,14 @@ Resolved gaps from the February list (zombie recovery, family graph schema, cons
 *Defined by Reviewer 1 (CTO-mode review, Feb 2026). These are the specific crash scenarios that must pass before any new feature docs are written. This gate converts "architecturally coherent" to "actually ships."*
 
 **Pre-conditions (P0 docs that must exist first):**
-- [x] Data_Model_Schema v1.3 written (2026-09-17) — Codex review round 2 pending, then re-freeze
-- [x] Tech_Spec_Financial_Transaction_Safety v1.2 — FROZEN
-- [x] Tech_Spec_Consent_Manager v1.3 — v1.2 FROZEN text plus §2.6 (proxy consent); Codex round 2 pending
+- [x] Data_Model_Schema v1.9 — FROZEN
+- [x] Tech_Spec_Financial_Transaction_Safety v1.10 — FROZEN
+- [x] Tech_Spec_Consent_Manager v1.5 — FROZEN
 - [x] Runbook_DPI_Rate_Limits v1.2 — FROZEN
-- [x] Tech_Spec_Module_Registry v1.1 — review round 1 applied; Codex round 2 pending, then freeze
+- [x] Tech_Spec_Module_Registry v1.6 — FROZEN
 - [x] Inconsistency Register items 1–3 resolved in Data Model v1.3 (2026-09-17)
 - [x] PRD Core v2.2, Supervisor FSM v2.1 and NFR v2.2 in the repository and aligned
-- [ ] Codex review round 2 complete; both documents frozen
+- [x] Codex review complete; the four core specs frozen (2026-12-30)
 - [ ] Tooling on the founder's machine (WSL 2, Docker Desktop; Codex desktop app and Antigravity opened on the repository)
 
 **Infrastructure to build (Docker Compose — no more, no less):**
