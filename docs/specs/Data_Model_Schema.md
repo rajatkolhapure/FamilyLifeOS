@@ -2,7 +2,7 @@
 
 _FamilyLifeOS Core — Canonical Database Specification_
 
-> **Status:** v1.6 — REVISION IN REVIEW (findings of Codex's confirmation review applied; re-freezes when Codex confirms them), Phase 1 (Foundation) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
+> **Status:** v1.7 — REVISION IN REVIEW (findings of Codex's re-review of v1.6 applied; re-freezes when Codex confirms them), Phase 1 (Foundation) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
 > **Canonical copy.** Converted to Markdown on 2026-09-16 from `Data_Model_Schema_v1.2.1.docx` (original kept in `archive/originals/`). v1.2.1 content was converted unchanged; the v1.3 revision was then made directly in this Markdown file (see §9.4 for the change summary). Superseded versions in the archive: `Data_Model_Schema.docx` (v1.0–v1.1), `Data_Model_Schema_v1.2.docx`.
 > **Cited elsewhere as:** Data Model v1.5, Data Model v1.4 and v1.3 (the revisions it corrects), Data_Model_Schema v1.2.1 (frozen predecessor), Data_Model_Schema_v1_2_1, DM §n.
 
@@ -18,6 +18,7 @@ _FamilyLifeOS Core — Canonical Database Specification_
 | v1.4 | 2026-09-21 | Codex review round 2 (issue #10: 17 findings; issue #9 finding 12; PR #22 finding 3) and four founder rulings of 2026-09-21, see §9.5: audit chain gets a per-family head row and a durable append sequence (`audit_chain_heads`, `audit_log.chain_seq`, `occurred_at`); the audit functions are schema-qualified with a pinned search_path and a narrow owner; purge anonymises the `users` row in place instead of deleting it (`purged_at`), so audit and consent references survive; `users.is_child`; proxy re-confirmation state on `consent_records`; composite FK to the disclosure shown; deletion no longer aborts EXECUTION sessions; `supervisor_sessions.resource_key` and one intent identifier for collision checks; lock history no longer cascades away with its session; kernel views filter to live, unexpired rows and are declared candidate references, not authorisation; relationship types guardian/ward and the view `v_guardians` (moved here from PR #22, with the live-subject fix); module audit codes registered with typed payloads (taxonomy is 52 codes); family-level settings table convention; seed runs clean as one migration; one SYSTEM_ACTOR_UUID. V001 is still authored directly from this version. | Shantanu Chaudhary (with Claude Code; review by Codex) |
 | v1.5 | 2026-12-30 | Codex's targeted re-review of PR #30 (findings 1, 2, 5, 6, 7, 8), see §9.6. (1) `supervisor_sessions.execution_started_at`: written once, in Phase 1, the only clock for zombie age and the provider window. (2) The purge erases a consent handle in place (`erased_at`) instead of deleting it, because the retained consent record references it; `granted_scope` is emptied only where the erased person is the **subject**. (3) Function ownership can be handed over by a migration role that is not a superuser; the executable block is in §9.4. (4) Q12 compares the end of the chain with `audit_chain_heads` in one snapshot, read by a verifier role. (5) What the hash does not cover is stated, and `details` rejects floating-point numbers. (6) Seed phone numbers cannot be dialled. (7) Task types `CONSENT_REVOKE` and `MODULE_HOOK`, which the other specs already relied on. | Shantanu Chaudhary (with Claude Code; review by Codex) |
 | v1.6 | 2026-12-30 | Codex's confirmation review of PR #30 (findings 1, 4 and 5), see §9.7. `supervisor_sessions` gains the recovery claim and the no-send mark; `offline_task_queue` gains the task type `ADMIN_OVERRIDE`; the lock order names all of a session's tasks, by `task_id`. | Shantanu Chaudhary (with Claude Code; review by Codex) |
+| v1.7 | 2026-12-30 | Codex's re-review of PR #30 (finding 1), see §9.8. `supervisor_sessions` gains `send_until`: until when a permitted payment request may still leave. | Shantanu Chaudhary (with Claude Code; review by Codex) |
 
 ## Table of Contents
 
@@ -611,6 +612,10 @@ CREATE TABLE supervisor_sessions (
   recovery_claimed_at TIMESTAMPTZ,
   -- v1.6: when it was decided that this payment was never sent. Written once, only while provider_seen_at IS NULL.
   no_send_decided_at  TIMESTAMPTZ,
+  -- v1.7: until when a permitted payment request may still be written to the provider (FTS §4.2, §6.4.2). Set under
+  -- the row lock by Phase 1 and by each permitted resubmission; it is the deadline_at of that dispatch. No other
+  -- worker and no admin override acts on the session until 60 seconds after it.
+  send_until          TIMESTAMPTZ,
 
   -- Operational note set by the Healer or an Admin override (FTS §6.4, §11.3). Never PII.  [v1.3]
   session_notes     TEXT,
@@ -629,6 +634,7 @@ CREATE TABLE supervisor_sessions (
   updated_at        TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
 
   CONSTRAINT chk_execution_started CHECK (fsm_state != 'EXECUTION' OR execution_started_at IS NOT NULL),
+  CONSTRAINT chk_send_until        CHECK (send_until IS NULL OR execution_started_at IS NOT NULL),
   CONSTRAINT chk_recovery_claim    CHECK ((recovery_claim IS NULL) = (recovery_claimed_at IS NULL))
 );
 
@@ -2044,6 +2050,12 @@ Dependent documents updated in the same pull request: Consent Manager v1.5, Modu
 | 43 | `supervisor_sessions.recovery_claim`, `recovery_claimed_at`, `no_send_decided_at` | §3.7 | PR #30 confirmation f1; FTS v1.5 §6.4.2 |
 | 44 | Lock order covers every open task of the session | §3.18 | PR #30 confirmation f4; FTS v1.5 §4.7 |
 | 45 | Task type `ADMIN_OVERRIDE` | §3.9 | PR #30 confirmation f5; FTS v1.5 §11.3 |
+
+### 9.8 v1.7 Change Summary
+
+| # | Change | Where | Origin |
+|---|---|---|---|
+| 46 | `supervisor_sessions.send_until`, `chk_send_until` | §3.7 | PR #30 re-review of 31d2c87, f1; FTS v1.6 §6.4.2 |
 
 ## 10. Open Issues & Q&A
 
