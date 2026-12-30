@@ -70,6 +70,7 @@ Decisions that shape scope and process. Add a row whenever one is made; agents m
 
 | Date | Change |
 |---|---|
+| 2026-12-30 | Simulator spec v0.4 (#31, PR #32): Codex's confirmation review, 1 finding. Issued documents have an identity that is the same in every account; fixtures for a shared, a missing and an ambiguous document. |
 | 2026-12-30 | Simulator spec v0.3 (WP-12, PR #32): Codex's targeted re-review, 3 findings. Crash before and after the module's first transaction are separate scenarios with their own table state; NOT_FOUND in recovery comes from the registered key; a status request without a key or reference is refused. |
 | 2026-12-30 | Finance PRD v0.5 (#24, PR #25): Codex's confirmation review, 2 findings. The ledger gets payer and intent from the session when recovery creates the row; an admin's override settles the payment, the ledger and the reservation. |
 | 2026-12-30 | Finance PRD v0.4 (#24, PR #25): Codex's targeted re-review, 3 findings. The prepared daily limit is stored, every payment is counted whether or not a limit is set, and recovery makes its one reservation when the crash came before transaction A. The Health PRD was accepted; only its citations changed. |

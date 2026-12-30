@@ -2,7 +2,7 @@
 
 _WireMock simulators for Account Aggregator, BBPS, ABHA and DigiLocker: layout, scenario contract, stateful payment behaviour, chaos mode, contract tests, and an honest account of what is simulated_
 
-> **Status:** DRAFT v0.3 — Codex's targeted re-review of v0.2 (3 findings) applied; confirmation pending · **Author:** Shantanu Chaudhary (Lead Product Architect), drafted with Claude Code · **Last content change:** 2026-12-30
+> **Status:** DRAFT v0.4 — Codex's confirmation review of v0.3 (1 finding) applied; confirmation pending · **Author:** Shantanu Chaudhary (Lead Product Architect), drafted with Claude Code · **Last content change:** 2026-12-30
 > **Priority:** P1. Execution Plan WP-12. The Build Gate's WireMock scenarios (tracker → Phase 1 Build Gate) and the stub-generation packages WP-18 and WP-34 depend on §5 of this document.
 > **Written against:** Runbook_DPI_Rate_Limits v1.2 (frozen), Financial Transaction Safety v1.3, Consent Manager v1.4, Data Model v1.4 and Module Registry v1.2 (the last four are the WP-11 revision and await Codex's re-review; section references are re-checked at the freeze).
 > **Cited elsewhere as:** Simulator spec, SIM §n.
@@ -14,6 +14,7 @@ _WireMock simulators for Account Aggregator, BBPS, ABHA and DigiLocker: layout, 
 | v0.1 | 2026-09-17 | First draft (amended the same day, before review, with what the module PRDs v0.2 needed: breaker probe endpoints B17, A12, H9; bad FHIR bundles selected by HIP id; healthy balance matched to the Finance PRD; a revoked document and a second DigiLocker account): four simulators, scenario contract table, BBPS stateful behaviour for crash scenarios A–D and the Healer, chaos driver, contract tests, request-journal assertions, simulated-versus-real table. | Shantanu Chaudhary (with Claude Code) |
 | v0.2 | 2026-09-21 | Codex review of PR #20, all 8 findings. (f1) BBPS payment state is bound to the **idempotency key**: fixtures install a small per-key WireMock scenario through the admin API, so key A replayed, key B unseen and two keys for one biller are all testable in one test; references carry the whole key (§4.2–4.4). (f2) `/payment/status` has a schema per outcome, a FAILED outcome, `executed_at`, and rules for key-only, ref-only and mismatched lookups (§6.1). (f3) What the revocation test does and does not prove is stated; new row A13, the provider refusing a revoked handle (§5.2, §11 OI-3). (f4) The normal prescription bundle holds prescriptions only; an over-broad bundle is its own negative scenario H10 (§5.3, §6.3). (f5) Business dates in stub bodies come from the test clock through fixtures, never from WireMock's `now` (§7.1). (f6) The scenario table is a complete generation contract: static files versus per-key templates, state guards, listed variants, one canonical balance, status-specific validation (§5, §8.1). (f7) Chaos stubs have stable ids and are cleaned up by reset; the seed reproduces fault windows, not request outcomes (§7.2, §8.2). (f8) Crash B asserts zero payment calls before the crash and exactly one after, with the persisted key (§4.3). OI-1 settled on Codex's recommendation: synthetic instrument values are materialised in memory by the simulator adapter, application storage holds opaque references (§6.1). Aligned with MR v1.2 `phase`. | Shantanu Chaudhary (with Claude Code; review by Codex) |
 | v0.3 | 2026-12-30 | Codex's targeted re-review of PR #32, three findings. (1) At `phase1_commit` the module has not run, so there is **no** ledger row; the assertion now says so and expects one reservation and one POST after recovery. The crash after transaction A (`after_tx_a`) is a scenario of its own, B2 (§4.3). (2) Scenario B uses plan "ok", whose `Started` state already answers NOT_FOUND through B12. B11, the catch-all, belongs to a lookup with an explicitly unregistered key outside recovery (§4.2, §5.1). (3) New row B18: a status request without a key and without a reference is refused with 400 instead of falling through to NOT_FOUND, which would invite a resubmission (§5.1, §6.1). Also: plan "never" now serves the closed-window and refused-resubmission tests of FTS v1.4 §6.4.1; `register_document` takes a holder, for the Vault's re-link tests; plan "forgotten" (B19) serves the pending-payment rule of FTS v1.4 §7.4. | Shantanu Chaudhary (with Claude Code; review by Codex) |
+| v0.4 | 2026-12-30 | Codex's confirmation review of PR #32, one finding: the issued-documents list could not show whether two entries are the same document. `uri` now identifies the issued document, whichever account lists it; `number_last4` may be missing and is for display only; `register_document` takes both, so that the same document in two accounts, a missing one and an ambiguous pair can be set up (§5.4 D4, D5, §6.4, §8.2, §9; Vault PRD v0.5 §4.7 rule 5). | Shantanu Chaudhary (with Claude Code; review by Codex) |
 
 > ℹ **What this document is not.** It does not describe the real DPI APIs. No sandbox credentials exist in portfolio mode (tracker → Decision Log, 2026-09-17), so nothing here has been verified against Sahamati, NPCI, ABDM or DigiLocker. The endpoint shapes are the ones the frozen specs already use; where this document adds one, it says so and marks it as the FamilyLifeOS **gateway contract**, not as a fact about the DPI (AGENTS.md §6: do not invent DPI facts).
 
@@ -295,7 +296,7 @@ Because `GET /FI/fetch/{sessionId}` does not carry the consent handle, A8 and A9
 | D2 | Token | `dl_token.json` | `POST /public/oauth2/1/token` | — | 200, synthetic `access_token`, `refresh_token`, `expires_in: 3600` | same |
 | D3 | Token refresh refused | `dl_token_revoked.json` | `POST /public/oauth2/1/token` | `refresh_token` beginning `sim-revoked-` | 401 | `test_consent_reverify.py` (Vault path) |
 | D4 | Issued documents | `dl_issued_list.json` | `GET /public/oauth2/2/files/issued` | bearer token's account part (`sim-token-<seed user uuid>-…`; the account is chosen at D1 with the simulator-only query parameter `sim_account`) | 200, §6.4 list for that account. Ravi's account: driving licence, vehicle RC, PAN, birth certificate (Arjun). Priya's account: vehicle RC, insurance policy, PAN. An adult's documents come from that adult's own account (Vault PRD v0.2 §4.2) | `test_vault_link.py`, `test_vault_show.py` |
-| D5 ⓣ | Document expiring | `dl_issued_item.json` (template) | installed by `register_document(account, doctype, valid_to)` | bearer token's account part | the D4 list for that account with one more item whose `valid_to` is the **explicit date the test passes**, computed from the test clock (e.g. test clock's today + 20 days). WireMock's own clock is never used for a business date (§7.1) | `test_vault_expiry.py` (30- and 7-day reminder defaults; also run at an IST-midnight boundary) |
+| D5 ⓣ | Document expiring | `dl_issued_item.json` (template) | installed by `register_document(account, doctype, valid_to, …)` (§8.2) | bearer token's account part | the D4 list for that account with one more item whose `valid_to` is the **explicit date the test passes**, computed from the test clock (e.g. test clock's today + 20 days). WireMock's own clock is never used for a business date (§7.1) | `test_vault_relink.py` (v0.4, the three identity cases of §6.4), `test_vault_expiry.py` (30- and 7-day reminder defaults; also run at an IST-midnight boundary) |
 | D6 | Document fetch | `dl_file.json` + `__files/synthetic.pdf` | `GET /public/oauth2/1/file/{uri}` | — | 200, a one-page synthetic PDF | `test_vault_show.py` (bytes never persisted: asserted) |
 | D7 | DigiLocker down | `dl_consecutive_failures.json` | any | `H: X-Simulate-Failures: …` with value `digilocker-circuit` | 500 | breaker test (Vault PRD OI-4 borrows the AA values) |
 | D8 | Document revoked | `dl_file_revoked.json` | `GET /public/oauth2/1/file/{uri}` | `ID: uri sim-revoked-0001` | 410, `error: document_revoked` | `test_vault_show.py` (VAULT_005; local metadata updated, DigiLocker wins) |
@@ -369,12 +370,20 @@ Canonical bodies. Field names follow the frozen specs where the specs show a pay
 // GET /public/oauth2/2/files/issued  → 200
 { "items": [
   { "uri": "sim-dl-0001", "doctype": "DRVLC", "name": "Driving Licence", "issuer": "SIM-TRANSPORT",
-    "holder_ref": "b0000000-0000-4000-8000-000000000001", "valid_to": "2031-03-14" },
+    "holder_ref": "b0000000-0000-4000-8000-000000000001", "number_last4": "4821", "valid_to": "2031-03-14" },
   { "uri": "sim-rc-0001", "doctype": "RVCER", "name": "Vehicle Registration", "issuer": "SIM-TRANSPORT",
-    "holder_ref": "b0000000-0000-4000-8000-000000000001", "valid_to": "2035-08-01" } ] }
+    "holder_ref": "b0000000-0000-4000-8000-000000000001", "number_last4": null, "valid_to": "2035-08-01" } ] }
 ```
 
 `holder_ref` is a simulator convenience that ties a document to a seed user (DM §8) without putting a name in the stub.
+
+**Document identity (v0.4).** `uri` names the issued document, not the listing: if two accounts list the same document, both show the same `uri`; two different documents never share one. `number_last4` is synthetic, may be `null`, and proves nothing. Three set-ups the Vault tests need:
+
+| Case | Set-up | Expected (Vault PRD v0.5 §4.7 rule 5) |
+|---|---|---|
+| Same document, other account | Arjun's birth certificate registered in Ravi's and in Priya's account with one `uri` | Moves after one approval |
+| Missing | The certificate only in Ravi's account | VAULT_008, row unchanged |
+| Ambiguous | Two insurance policies of Priya, different `uri`, both `number_last4: "7730"`; the stored reference is neither. Once more with `null` in both | Nothing moves by itself; the person picks |
 
 ---
 
@@ -425,7 +434,7 @@ RB §9.5 asks that stubs "match real DPI API schemas". Without sandbox access th
 | `reset_simulator(dpi)` | `POST /__admin/scenarios/reset`, `DELETE /__admin/requests`, and `POST /__admin/mappings/remove-by-metadata` for `dynamic: true` and for `chaos: true`; afterwards the live mappings equal the files on disk (asserted by a harness self-test that counts them) |
 | `register_payment(key, plan, executed_at=None, amount_paise=None)` | Renders the plan's templates for that key (§4.2, §5.1) and installs them with deterministic ids; idempotent |
 | `unregister_payment(key)` | Removes that key's mappings by metadata |
-| `register_document(account, doctype, valid_to, holder_ref=None)` | D5: adds one issued document with an explicit date; `holder_ref` makes it a dependant's (e.g. Arjun's birth certificate in Priya's account, for Vault PRD v0.4 §4.7 rule 5) |
+| `register_document(account, doctype, valid_to, holder_ref=None, uri=None, number_last4=None)` | D5: adds one issued document with an explicit date; `uri` defaults to a new one per call, pass the same `uri` for two accounts to model one document in both (v0.4); `holder_ref` makes it a dependant's (e.g. Arjun's birth certificate in Priya's account, for Vault PRD v0.5 §4.7 rule 5) |
 | `set_scenario_state(dpi, scenario, state)` | `PUT /__admin/scenarios/{scenario}/state`; with `scenario = pay-<key>` it starts a test in `Paid` without making a payment |
 | `journal(dpi, method, url_pattern)` | `POST /__admin/requests/find`; returns the matching requests |
 | `simulate(**headers)` | context manager that sets the `simulate` directive the gateway turns into `X-Simulate-*` headers (§3.2) |
@@ -452,6 +461,7 @@ RB §9.5 asks that stubs "match real DPI API schemas". Without sandbox access th
 | AA consent approval | User approves in an AA app | Status flips after one poll | The polling, timeout and rejection paths are all exercised |
 | ABDM data flow | Asynchronous callbacks, encrypted FHIR bundles | Polling on `/sim/...` paths, plain FHIR | Same reasoning; the FHIR parsing and partial-parse handling are real |
 | DigiLocker | Aadhaar OTP login, real OAuth consent screen, signed XML/PDF | Immediate redirect with a code; a synthetic PDF | The authorisation-code flow, token refresh and "bytes never stored" rule are real |
+| DigiLocker document references | Whether the same document has the same reference in two people's accounts has not been checked against the real service | It does, by definition of the stub (§6.4) | The Vault treats an identical reference as proof and everything else as a question to the person, so a wrong assumption costs a tap, not a wrong document |
 | Rate limits | Enforced by the network | Never enforced; 429 only when a test asks for it | The application's own budget tracker (RB §2) is the thing under test |
 | Latency and failure | Whatever the day brings | Log-normal delay; chaos in one-second windows | Coarse; the seed repeats the fault windows, not the outcomes (§7.2) |
 | Webhooks | Revocations and callbacks arrive signed | Not simulated yet (OI-3) | Verification code is specified (CM §9) and is a threat-model deliverable. Until then signature checking, replay protection and the 503-on-missing-keys rule are **untested**, and a revocation that arrives by no webhook is caught at the provider's refusal (A13), not at gate G5 |
