@@ -23,7 +23,7 @@ Look hardest at these, because they are new design, not repairs:
 
 What was run: the schema, seed, every query, the ownership block as a non-superuser and the purge statements, on PostgreSQL 15 in the CI of #35. The fence and the daily-limit SQL were tried by hand on PostgreSQL 16. Not run: WireMock, and any payment flow, because no such code exists yet.
 
-Please do not decide register item 28 (BBPS pending for more than 4 hours). It is with the founder. If you see a reason against my recommendation there, say so in the #30 review.
+**Added later the same day.** The founder has ruled on register item 28: a payment that BBPS reports as pending stays open, with the biller locked, until BBPS gives a definite answer or an admin overrides. Please include it: FTS §7.4 (new) with §6.4, §6.4.1 step 1 and §11.3; DM §3.7 `provider_seen_at`; Finance PRD Scenario 2; simulator row B19; the pending row in the test strategy §5.1. The question to press on: can a payment BBPS has once reported still be resent, closed by time, or closed by a NOT_FOUND? If you had already started, pull the branches again.
 
 Give one verdict per PR. If something small is left, list everything in that one pass.
 

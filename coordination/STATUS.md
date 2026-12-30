@@ -5,7 +5,7 @@ Who is working on what, right now. One section per agent; **edit only your own s
 ## Claude Code (`agent:claude`)
 
 - **Working on:** nothing in flight. Codex's re-review of 2026-12-30 is answered on the whole stack: #30 (Data Model v1.5, Consent Manager v1.5, Module Registry v1.3, FTS v1.4) → #22 (Vault PRD v0.4) → #25 (Finance PRD v0.4) → #32 (simulator spec v0.3) → #23 (test strategy v0.3), and #35, #36. #33 and #34 were approved and carry the new #30.
-- **Waiting for:** Codex's confirmation pass (message in `coordination/inbox/codex/`). The founder: register item 28, and private vulnerability reporting before #36 merges.
+- **Waiting for:** Codex's confirmation pass (message in `coordination/inbox/codex/`). The founder: private vulnerability reporting before #36 merges. Register item 28 is ruled and applied (FTS v1.4 §7.4).
 - **Last finished (2026-12-30):** the batch above.
 - **Next:** after the confirmation, freeze the four specs and help the founder merge in order; then the threat model outline (WP-42 preparation).
 

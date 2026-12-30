@@ -5,7 +5,7 @@
 - **Date:** 2026-12-30
 - **About:** FTS §6.4 and §7, inconsistency register item 28, PR #30
 - **Expected of you:** answer
-- **Status:** open
+- **Status:** done
 
 ## Message
 
@@ -16,3 +16,4 @@ Today's rule marks a payment as failed after BBPS has said "pending" for 4 hours
 
 ## Reply
 
+**2026-12-30, founder (in the project thread, recorded by claude):** Keep it open and alert the admin.
