@@ -70,6 +70,7 @@ Decisions that shape scope and process. Add a row whenever one is made; agents m
 
 | Date | Change |
 |---|---|
+| 2026-12-30 | Test strategy v0.7 (#13, PR #23): late send, confirmed exit and late override cases for FTS v1.8. |
 | 2026-12-30 | Test strategy v0.6 (#13, PR #23): v0.5 approved by Codex; frozen-sender and late-evidence cases added for FTS v1.7. |
 | 2026-12-30 | Test strategy v0.5 (#13, PR #23): Codex's re-review, 1 finding. Accepted and refused admin overrides have separate expected results; takeover, abandoned-task and re-check cases added. |
 | 2026-12-30 | Test strategy v0.4 (#13, PR #23): v0.3 approved by Codex; test cases added for FTS v1.5, MR v1.4 and the PRDs v0.5. |

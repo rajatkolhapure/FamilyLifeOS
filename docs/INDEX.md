@@ -30,7 +30,7 @@ This is the only list of document versions and statuses in the repository. To ch
 | [Tech Spec: Module Registry & Agent Communication Contract](specs/Tech_Spec_Module_Registry.md) | v1.6 | Revision in review | 2026-12-30 | v1.6 — REVISION IN REVIEW (Codex's follow-up findings applied; freezes when Codex confirms them), Phase 1 |
 | [Tech Spec: DPI Simulator Architecture](specs/Tech_Spec_Simulator_Architecture.md) | v0.4 | Draft, in review | 2026-12-30 | DRAFT v0.4 — Codex's confirmation review of v0.3 (1 finding) applied; confirmation pending |
 | [Tech Spec: Supervisor State Machine & Data Policies](specs/Tech_Spec_Supervisor_State_Machine.md) | v2.1 | Frozen | 2026-02-13 | CANONICAL — v2.1 (Phase 1, Launch Ready); implementation depth added by the frozen P0 specs |
-| [Test Automation Strategy](specs/Test_Automation_Strategy.md) | v0.6 | Draft | 2026-12-30 | DRAFT v0.6 — v0.5 approved by Codex; recovery cases of FTS v1.7 added, confirmation pending |
+| [Test Automation Strategy](specs/Test_Automation_Strategy.md) | v0.7 | Draft | 2026-12-30 | DRAFT v0.7 — v0.5 approved by Codex; recovery cases of FTS v1.7 and v1.8 added, confirmation pending |
 
 ## Runbooks
 
