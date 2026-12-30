@@ -35,7 +35,7 @@ def test_read_header_extracts_title_status_and_last_change(tmp_path: Path) -> No
 
 
 def test_read_header_ignores_status_past_header_limit(tmp_path: Path) -> None:
-    padding = "\n" * docs_index.HEADER_LINES
+    padding = "\n" * 14
     doc = _write(
         tmp_path / "docs" / "notes.md",
         f"{padding}**Status:** v0.1 DRAFT\n",
@@ -125,3 +125,17 @@ def test_cli_returns_nonzero_when_document_lacks_status(tmp_path: Path, capsys: 
     assert docs_index.main(["--root", str(tmp_path)]) == 1
     assert "docs/broken.md" in capsys.readouterr().err
     assert (tmp_path / "docs" / "INDEX.md").exists()
+
+
+def test_cli_check_fails_when_document_lacks_status_even_if_index_matches(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path / "docs" / "broken.md", "# Broken Doc\n\nNo status line here.\n")
+    # Write docs/INDEX.md so the generated file itself is up to date.
+    assert docs_index.main(["--root", str(tmp_path)]) == 1
+    capsys.readouterr()
+
+    assert docs_index.main(["--root", str(tmp_path), "--check"]) == 1
+    err = capsys.readouterr().err
+    assert "docs/broken.md" in err
+    assert "out of date" not in err
