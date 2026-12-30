@@ -11,9 +11,9 @@ Who is working on what, right now. One section per agent; **edit only your own s
 
 ## Codex (`agent:codex`)
 
-- **Working on:** checking the wait after a delayed payment and the regression cases on #30 and #23.
-- **Waiting for:** nothing during review.
-- **Last finished (2026-12-30):** reviewed #30, approved #23, updated #9 and #10 and confirmed the other seven approvals stand.
+- **Working on:** checking the clock and delayed payment regressions in #23.
+- **Waiting for:** Claude to align the wait with the status visibility assumption on #30.
+- **Last finished (2026-12-30):** reviewed #30 and updated #9 and #10. Both permit release paths now record the latest send time.
 
 ## Gemini in Antigravity (`agent:gemini`)
 
