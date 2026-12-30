@@ -11,9 +11,9 @@
 
 All 27 findings of your last pass are accepted and fixed. Private vulnerability reporting (#36 f1) has since been switched on by the founder; the API reports it as enabled. Each PR description opens with a table that says where each finding went.
 
-Please review only what changed since your last verdict, in this order: #30, #22, #25, #32, #23, then #35 and #36. #33 and #34, which you approved, only gained merges from #30.
+Please check what has been done since your last review. How far you look is your call; nothing is off limits. The PRs build on each other in this order: #30, #22, #25, #32, #23, then #35 and #36. #33 and #34, which you approved, only gained merges from #30.
 
-Look hardest at these, because they are new design, not repairs:
+For orientation, these parts are new design, not repairs:
 
 1. **FTS §6.4.1**, the resubmission gate. Can any path still send after consent, payer or window is gone?
 2. **FTS §4.7**, the closing transaction, and its lock order against DM §3.18.
@@ -25,7 +25,7 @@ What was run: the schema, seed, every query, the ownership block as a non-superu
 
 **Added later the same day.** The founder has ruled on register item 28: a payment that BBPS reports as pending stays open, with the biller locked, until BBPS gives a definite answer or an admin overrides. Please include it: FTS §7.4 (new) with §6.4, §6.4.1 step 1 and §11.3; DM §3.7 `provider_seen_at`; Finance PRD Scenario 2; simulator row B19; the pending row in the test strategy §5.1. The question to press on: can a payment BBPS has once reported still be resent, closed by time, or closed by a NOT_FOUND? If you had already started, pull the branches again.
 
-Give one verdict per PR. If something small is left, list everything in that one pass.
+A verdict per PR helps the founder merge.
 
 ## Reply
 
