@@ -55,7 +55,7 @@ All foundational documents are in the repository as of 2026-09-16; the Core PRD,
 
 Copyright 2026 Shantanu Chaudhary. The code and documents here are under the [Apache License 2.0](LICENSE): you may use, change and share them, commercially too, if you keep the notices.
 
-Every module stays free. Premium features may come later as separate additions, and nothing in this repository will depend on them.
+Every module stays free. Payment approval, consent, the audit log and safety alerts also stay free, always: they protect every family and will never be premium. Premium features may come later as separate additions, and nothing in this repository will depend on them.
 
 ## Archive
 

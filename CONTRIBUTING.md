@@ -60,7 +60,7 @@ You may. You answer for every line you submit, so read it and run it first. We c
 
 Your contribution comes under the [Apache License 2.0](LICENSE), like the rest of the repository, and you confirm that you have the right to give it. There is nothing to sign.
 
-Every module stays free. The founder may later sell premium features built separately on top of this code, which the licence lets anyone do. What you contribute stays public.
+Every module stays free, and so do payment approval, consent, the audit log and safety alerts: they will never be premium. The founder may later sell premium features built separately on top of this code, which the licence lets anyone do. What you contribute stays public.
 
 ## Being decent
 
