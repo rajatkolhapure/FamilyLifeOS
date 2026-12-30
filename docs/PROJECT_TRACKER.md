@@ -12,7 +12,7 @@ _As of: 2026-12-30_
 
 - **Phase:** Roadmap Phase 1 (spec close-out). No application code yet.
 - **Agents:** Claude Code, Codex and Gemini are onboarded, each in its own worktree.
-- **Specs:** Codex's targeted re-review (2026-12-30) required further changes: 8 findings on the four core specs and 12 on the PRDs, the simulator spec and the test strategy. A second round the same day confirmed most of them and found 11 more, on overlapping recovery workers, the admin override and document identity. A third round found 4 on the payment recovery and 1 on the Vault, and three further rounds 4 more on payment recovery. All are answered: Data Model v1.9, Consent Manager v1.5, Module Registry v1.6 and Financial Transaction Safety v1.9 (WP-11), and a revision of each of the others on its own pull request. The four specs stay unfrozen until Codex confirms them; the DPI runbook stays frozen.
+- **Specs:** Codex's targeted re-review (2026-12-30) required further changes: 8 findings on the four core specs and 12 on the PRDs, the simulator spec and the test strategy. A second round the same day confirmed most of them and found 11 more, on overlapping recovery workers, the admin override and document identity. A third round found 4 on the payment recovery and 1 on the Vault, and three further rounds 4 more on payment recovery. All are answered: Data Model v1.9, Consent Manager v1.5, Module Registry v1.6 and Financial Transaction Safety v1.10 (WP-11), and a revision of each of the others on its own pull request. The four specs stay unfrozen until Codex confirms them; the DPI runbook stays frozen.
 - **In review:** PRs #30, #22, #25, #32, #23, in that merge order. Scaffolding and CI (#33, #34) are approved and wait for #30. See the project board for the live list.
 - **Build Gate:** blocked on that confirmation and on merging scaffolding and CI. Checklist below.
 - **Waiting on the founder:** branch protection on `main` once CI is merged (WP-03).
@@ -69,6 +69,7 @@ Decisions that shape scope and process. Add a row whenever one is made; agents m
 
 | Date | Change |
 |---|---|
+| 2026-12-30 | WP-11 (#11), eighth revision: Codex's follow-up on the test strategy, accepted. FTS v1.10: one injectable clock for every time a payment decision compares, and the admin's decision time is stored instead of read from `created_at` (register item 34). |
 | 2026-12-30 | WP-11 (#11), seventh revision: Codex's follow-up, 1 finding, accepted. FTS v1.9: the wait before "never sent" is one end-to-end bound, valid for the simulator only; for a real provider it is unset until established, and NOT_FOUND then closes nothing. |
 | 2026-12-30 | WP-11 (#11), sixth revision: Codex's follow-up, 1 finding, accepted. Data Model v1.9, FTS v1.8: the wait before "never sent" counts from the latest moment a request can have left, and needs a poll started after it; an admin's FAILED waits too. |
 | 2026-12-30 | WP-11 (#11), fifth revision: Codex's follow-up, 2 findings, both accepted. Data Model v1.8, Module Registry v1.6, FTS v1.7: positive BBPS evidence survives the loss of a claim; one send permit per payment, ended only by the sender or by its confirmed termination. |
@@ -147,9 +148,10 @@ Found during the 2026-09-16 consolidation by reading every document end to end; 
 | 30 | *(Codex, PR #30 confirmation f5; PR #25 f2)* The admin override versus "module first, kernel second" | FTS §11.3 closed the kernel's rows and released the lock inside the transaction; the module's ledger and reservation stayed open. §4.7 releases after COMMIT | FTS v1.5 §11.3 stores the decision, settles the module, then uses §4.7; release after COMMIT everywhere | ✅ Resolved 2026-12-30 |
 | 31 | *(Codex, PR #30 confirmation f1, f2, f4)* A session's recovery had no single owner | Two workers could act on different BBPS answers; a SUCCESS answer was not stored with its task; tasks were locked in two orders | FTS v1.5 §4.7, §6.3, §6.4, §6.4.2; DM v1.6 §3.7, §3.18 | ✅ Resolved 2026-12-30 |
 | 32 | *(found 2026-12-30)* A module that has recorded the wrong final outcome | MR §6.4 rule 2 never overwrites a `final` row. If BBPS contradicts it later, nothing may close the session as paid, and the biller stays locked | Needs a correction procedure (who may do it, how the reservation returns). It needs two failures in a row, so it does not block the freeze; decide with the Healer's runbook (WP-24) | ⏳ Open (low) |
-| 33 | *(Codex, PR #30 re-review of FTS v1.5)* The recovery claim versus the dispatch it permits | A claim could expire, or an admin replace it, while its request had not left yet; a task in `processing` was never picked up again after a crash | FTS v1.9 §4.7, §6.4.1–6.4.3, §11.3; DM v1.9 §3.7; MR v1.6 §6.2 | ✅ Resolved 2026-12-30 |
+| 33 | *(Codex, PR #30 re-review of FTS v1.5)* The recovery claim versus the dispatch it permits | A claim could expire, or an admin replace it, while its request had not left yet; a task in `processing` was never picked up again after a crash | FTS v1.10 §4.7, §6.4.1–6.4.3, §11.3; DM v1.9 §3.7; MR v1.6 §6.2 | ✅ Resolved 2026-12-30 |
+| 34 | *(Codex, PR #23 follow-up)* Which clock payment decisions use | Test strategy §4.1: every business cutoff comes from `Clock`, and `created_at` is never read by a decision. FTS v1.9 §6.4.3 and §11.3 took times from the database and compared a task's `created_at`, which a test clock cannot move | FTS v1.10 §6.4.3: one source, `Clock.db_now()`, database-backed in production and the test clock in tests; the override stores `decided_at`. Test strategy v0.9 §4.1, §5.1 | ✅ Resolved 2026-12-30 |
 
-Open follow-ups: (a) Codex's confirmation of DM v1.9, CM v1.5, MR v1.6 and FTS v1.9, then re-freeze; items 26, 27 and 32; (b) item 15's per-user case, decided in the Finance module PRD review.
+Open follow-ups: (a) Codex's confirmation of DM v1.9, CM v1.5, MR v1.6 and FTS v1.10, then re-freeze; items 26, 27 and 32; (b) item 15's per-user case, decided in the Finance module PRD review.
 
 ---
 
