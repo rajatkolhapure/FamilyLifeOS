@@ -17,4 +17,6 @@ People of any age, background, religion, caste, gender, language, ability or lev
 
 This covers issues, pull requests, reviews and any other place where someone speaks for the project.
 
-**If something goes wrong,** [report it privately](https://github.com/shantanu2209/FamilyLifeOS/security/advisories/new). Only the maintainers see the report. They may edit or remove a comment, or block an account for a time or for good. They'll tell the person who reported it what they did, and won't name that person to anyone else.
+**If something goes wrong,** use [GitHub's Report abuse route](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam). Every comment, issue and pull request has a "Report content" entry in its menu. The report goes to GitHub's own support team, not to this project, so it also works when the problem is a maintainer. This project has no private contact for conduct reports yet, and doesn't promise an answer to one. Please don't use the security form for them.
+
+Maintainers who see a broken rule may edit or remove a comment, or block an account for a time or for good.
