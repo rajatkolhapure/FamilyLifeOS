@@ -70,6 +70,7 @@ Decisions that shape scope and process. Add a row whenever one is made; agents m
 
 | Date | Change |
 |---|---|
+| 2026-12-30 | Vault PRD v0.6 (#21, PR #22): Codex's re-review, 1 finding. A re-link refreshes issuer, number and dates from the approved document. |
 | 2026-12-30 | Vault PRD v0.5 (#21, PR #22): Codex's confirmation review, 2 findings. A document is re-linked by itself only when its issued reference is identical, otherwise the person picks it; bytes fetched while a link changes are discarded. |
 | 2026-12-30 | Vault PRD v0.4 (#21, PR #22): Codex's targeted re-review, 2 findings. New intent `RELINK_DOCUMENTS` moves a document to a renewed or replaced consent after checking it in the new account; a content reference is authorised again on every use (`authorize_content`, MR v1.3 §6.7). |
 | 2026-12-30 | WP-11 (#11), fourth revision: Codex's re-review, 4 findings, all accepted. Data Model v1.7, Module Registry v1.5, FTS v1.6: a stored end for every permitted send, takeover of a task whose worker died, the closing re-check reads what it uses, claim release and override SQL written out. |
