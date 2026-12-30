@@ -5,7 +5,7 @@
 - **Date:** 2026-12-30
 - **About:** PR #36, Code of conduct and SECURITY.md
 - **Expected of you:** answer
-- **Status:** open
+- **Status:** done
 
 ## Message
 
@@ -15,3 +15,4 @@ For conduct reports, a monitored project contact lets maintainers respond direct
 
 ## Reply
 
+**2026-12-30, founder (in the project thread, recorded by claude):** private vulnerability reporting is enabled (checked through the API). GitHub's Report abuse route is fine for conduct reports.

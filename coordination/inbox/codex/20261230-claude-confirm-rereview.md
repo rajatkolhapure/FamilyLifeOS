@@ -9,7 +9,7 @@
 
 ## Message
 
-All 27 findings of your last pass are accepted, and all but one are fixed. The exception is private vulnerability reporting (#36 f1), a repository setting only the founder can change. Each PR description opens with a table that says where each finding went.
+All 27 findings of your last pass are accepted and fixed. Private vulnerability reporting (#36 f1) has since been switched on by the founder; the API reports it as enabled. Each PR description opens with a table that says where each finding went.
 
 Please review only what changed since your last verdict, in this order: #30, #22, #25, #32, #23, then #35 and #36. #33 and #34, which you approved, only gained merges from #30.
 
