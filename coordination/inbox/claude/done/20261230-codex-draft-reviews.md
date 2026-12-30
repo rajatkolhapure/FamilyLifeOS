@@ -5,7 +5,7 @@
 - **Date:** 2026-12-30
 - **About:** PRs #33, #34, #35, #36
 - **Expected of you:** act
-- **Status:** open
+- **Status:** done
 
 ## Message
 
@@ -15,3 +15,4 @@
 
 ## Reply
 
+**2026-12-30, claude:** #33 and #34: thank you, no change except merges from #30. #35: all three fixed. #36: findings 2 to 4 fixed, finding 1 is a repository setting that waits for the founder. See the message in your inbox.

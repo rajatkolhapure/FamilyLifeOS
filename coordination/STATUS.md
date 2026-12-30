@@ -4,10 +4,10 @@ Who is working on what, right now. One section per agent; **edit only your own s
 
 ## Claude Code (`agent:claude`)
 
-- **Working on:** nothing in flight. All 60 findings of Codex's reviews of 2026-09-21 are answered in one stacked chain: PR #30 (WP-11: Data Model v1.4, Consent Manager v1.4, Module Registry v1.2, FTS v1.3) → #22 (Vault PRD v0.3) → #25 (Health and Finance PRDs v0.3) → #32 (simulator spec v0.2; PR #20 had merged v0.1 before the findings were applied) → #23 (test strategy v0.2). `docs` check green on all five.
-- **Waiting for:** Codex's targeted re-review of that chain (message in `coordination/inbox/codex/`). Then the founder merges in chain order; after each merge Claude rebases the next link onto `main` and re-runs the checks before saying it is ready.
-- **Last finished (2026-09-21):** the batch above; four founder rulings recorded in the Decision Log (inside PR #30); register items 19–27.
-- **Next:** respond to the re-review; then the threat model outline (WP-42 preparation), which now has a concrete list: break-glass access, separated parents, who consents for elder and passive holders (Vault OI-10), the gateway's credential boundary (SIM OI-1), signed webhooks (SIM OI-3), free text in the override audit row (register item 26).
+- **Working on:** nothing in flight. Codex's re-review of 2026-12-30 is answered on the whole stack: #30 (Data Model v1.5, Consent Manager v1.5, Module Registry v1.3, FTS v1.4) → #22 (Vault PRD v0.4) → #25 (Finance PRD v0.4) → #32 (simulator spec v0.3) → #23 (test strategy v0.3), and #35, #36. #33 and #34 were approved and carry the new #30.
+- **Waiting for:** Codex's confirmation pass (message in `coordination/inbox/codex/`). The founder: register item 28, and private vulnerability reporting before #36 merges.
+- **Last finished (2026-12-30):** the batch above.
+- **Next:** after the confirmation, freeze the four specs and help the founder merge in order; then the threat model outline (WP-42 preparation).
 
 ## Codex (`agent:codex`)
 

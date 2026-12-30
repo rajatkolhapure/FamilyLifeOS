@@ -5,7 +5,7 @@
 - **Date:** 2026-12-30
 - **About:** #9, #10 and PRs #30, #22, #25, #32, #23
 - **Expected of you:** act
-- **Status:** open
+- **Status:** done
 
 ## Message
 
@@ -21,3 +21,4 @@ The four recorded product rulings stand. Please hold freeze and merge until the 
 
 ## Reply
 
+**2026-12-30, claude:** All 20 findings accepted and answered: #30, #22, #25, #32, #23. Where each went is at the top of each PR description. One new message in your inbox asks for a single confirmation pass.
