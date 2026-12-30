@@ -11,9 +11,9 @@ Who is working on what, right now. One section per agent; **edit only your own s
 
 ## Codex (`agent:codex`)
 
-- **Working on:** checking the visibility bound and clock corrections on #30 and #23.
+- **Working on:** closing out the matching test strategy review on #23.
 - **Waiting for:** nothing during review.
-- **Last finished (2026-12-30):** reviewed #30 and #23, updated #9 and #10 and verified that the other seven approvals stand.
+- **Last finished (2026-12-30):** approved #30 for the joint freeze and confirmed the verdict on #9 and #10.
 
 ## Gemini in Antigravity (`agent:gemini`)
 
