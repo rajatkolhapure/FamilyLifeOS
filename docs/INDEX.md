@@ -23,11 +23,11 @@ This is the only list of document versions and statuses in the repository. To ch
 
 | Document | Version | State | Last content change | Status line |
 |---|---|---|---|---|
-| [Data Model Schema](specs/Data_Model_Schema.md) | v1.9 | Revision in review | 2026-12-30 | v1.9 — REVISION IN REVIEW (findings of Codex's follow-up review of v1.8 applied; re-freezes when Codex conf… |
+| [Data Model Schema](specs/Data_Model_Schema.md) | v1.9 | Frozen | 2026-12-30 | FROZEN — v1.9 (Phase 1 (Foundation); approved by Codex 2026-12-30) |
 | [Non-Functional Requirements (NFR) Specs: FamilyLifeOS](specs/NFR_Specs.md) | v2.2 | Canonical | 2026-09-17 | CANONICAL — v2.2 (adds scalability, disaster recovery, degradation order and threat-model sections; portfol… |
-| [Tech Spec: Consent Manager](specs/Tech_Spec_Consent_Manager.md) | v1.5 | Frozen, in review | 2026-12-30 | v1.5 — REVISION IN REVIEW (v1.4 applied Codex's round-2 findings; v1.5 applies the targeted re-review to §2… |
-| [Tech Spec: Financial Transaction Safety](specs/Tech_Spec_Financial_Transaction_Safety.md) | v1.10 | Revision in review | 2026-12-30 | v1.10 — REVISION IN REVIEW (change-controlled edits to §4, §5, §6, §7 and §11.3 from Codex's re-reviews of… |
-| [Tech Spec: Module Registry & Agent Communication Contract](specs/Tech_Spec_Module_Registry.md) | v1.6 | Revision in review | 2026-12-30 | v1.6 — REVISION IN REVIEW (Codex's follow-up findings applied; freezes when Codex confirms them), Phase 1 |
+| [Tech Spec: Consent Manager](specs/Tech_Spec_Consent_Manager.md) | v1.5 | Frozen, in review | 2026-12-30 | FROZEN — v1.5 (Codex's review findings applied; approved by Codex 2026-12-30) |
+| [Tech Spec: Financial Transaction Safety](specs/Tech_Spec_Financial_Transaction_Safety.md) | v1.10 | Frozen | 2026-12-30 | FROZEN — v1.10 (for the Phase 1 simulator; a real provider also needs an established `provider_visibility_b… |
+| [Tech Spec: Module Registry & Agent Communication Contract](specs/Tech_Spec_Module_Registry.md) | v1.6 | Frozen | 2026-12-30 | FROZEN — v1.6 (Phase 1; approved by Codex 2026-12-30) |
 | [Tech Spec: DPI Simulator Architecture](specs/Tech_Spec_Simulator_Architecture.md) | v0.4 | Draft, in review | 2026-12-30 | DRAFT v0.4 — Codex's confirmation review of v0.3 (1 finding) applied; confirmation pending |
 | [Tech Spec: Supervisor State Machine & Data Policies](specs/Tech_Spec_Supervisor_State_Machine.md) | v2.1 | Frozen | 2026-02-13 | CANONICAL — v2.1 (Phase 1, Launch Ready); implementation depth added by the frozen P0 specs |
 
