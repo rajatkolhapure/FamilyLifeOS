@@ -2,7 +2,19 @@
 
 An India-first, agentic family operating system: a digital Chief of Staff for a household, built natively on India's Digital Public Infrastructure (Account Aggregator, BBPS, ABHA/ABDM, DigiLocker, ONDC, Bhashini). Specialised worker agents are orchestrated by a Supervisor state machine; the family, not the individual, is the atomic unit.
 
-**Status:** specifications and plans, no application code yet. Portfolio-first scope: the kernel and one end-to-end bill-payment slice against DPI simulators, then a second slice for a managed profile's medication reminders. Where the project stands today: [project tracker → Current state](docs/PROJECT_TRACKER.md). What is being worked on: the [project board](https://github.com/users/shantanu2209/projects/2).
+**Status:** specifications, plans and one runnable demo of the database design; no product code yet. Portfolio-first scope: the kernel and one end-to-end bill-payment slice against DPI simulators, then a second slice for a managed profile's medication reminders. Where the project stands today: [project tracker → Current state](docs/PROJECT_TRACKER.md). What is being worked on: the [project board](https://github.com/users/shantanu2209/projects/2).
+
+## Run it
+
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and a running Docker. uv fetches Python 3.12 by itself.
+
+```sh
+git clone https://github.com/shantanu2209/FamilyLifeOS.git
+cd FamilyLifeOS
+uv run python -m familylifeos.devtools demo
+```
+
+The demo starts a throwaway PostgreSQL 15, builds the database from the SQL printed in the [Data Model](docs/specs/Data_Model_Schema.md), shows a made-up family and who may see what, then edits a logged payment to show the audit check catching it. `uv run pytest` runs the tests.
 
 ## Working here
 
