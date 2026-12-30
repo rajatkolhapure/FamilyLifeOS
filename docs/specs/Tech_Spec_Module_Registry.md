@@ -1,6 +1,6 @@
 # Tech Spec: Module Registry & Agent Communication Contract
 
-> **Status:** v1.5 — REVISION IN REVIEW (Codex's re-review findings applied; freezes when Codex confirms them), Phase 1 · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
+> **Status:** v1.6 — REVISION IN REVIEW (Codex's follow-up findings applied; freezes when Codex confirms them), Phase 1 · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
 
 **Purpose:** To define the contract that makes any FamilyLifeOS module implementable: the module manifest schema, the Supervisor→Worker dispatch envelope, the Core vs. Service tier rules, and the isolation model. This document is the last Priority 0 specification of the Phase 1 Build Gate.
 
@@ -14,6 +14,7 @@
 | v1.3 | 2026-12-30 | Codex's targeted re-review (PR #30 findings 1 and 4; PR #22 finding 2; PR #25 finding 3). (1) The **fence** (§6.4): the kernel proves that a payment was not sent by inserting a final `not_executed` ledger row itself. Reading "no row yet" proved nothing while transaction A could still commit. `ledger_state` is removed. (2) `recovery` with an unseen key takes the normal path, transaction A and its reservations included (§6.4). (3) `recovery.not_after`, and the Gateway's last check before a BBPS payment leaves (§6.2). (4) `reconcile` defines what happens when no ledger row exists (§6.7). (5) New hook `authorize_content`: a content reference is authorised again when it is used, by the module that owns the document (§6.3, §6.7). | Shantanu Chaudhary (with Claude Code; review by Codex) |
 | v1.4 | 2026-12-30 | Codex's confirmation review of v1.3 (PR #30 findings 2, 3 and 5; PR #22 finding 2; PR #25). (1) The ledger has `user_id` and `intent_code`, as the modules' real tables do, and the fence and `reconcile` receive both from the session row; the v1.3 INSERT could not have succeeded (§6.4, §6.7). (2) After a refused INSERT the winner is read in a new transaction (§6.4). (3) `side_effects` say whether the provider acknowledged the call: `provider_acknowledged` (§6.3). (4) `authorize_content` returns the `binding` it approved; bytes fetched under one binding are never streamed under another (§6.3, §6.7). (5) `reconcile` is also how an admin's override reaches the module (§6.7). | Shantanu Chaudhary (with Claude Code; review by Codex) |
 | v1.5 | 2026-12-30 | Codex's re-review of PR #30 (finding 1). For a payment, `deadline_at` is the stored end of the send interval (`send_until`, Data Model v1.7 §3.7), not a time computed at dispatch, so that recovery and the admin override know when a request can no longer leave (§6.2; FTS v1.6 §6.4.2). | Shantanu Chaudhary (with Claude Code; review by Codex) |
+| v1.6 | 2026-12-30 | Codex's follow-up review of PR #30 (finding 2). The DPI Gateway writes a BBPS payment at most once per send permit, never retries it in the HTTP client, and ends the permit itself when the socket is closed (§6.2; FTS v1.7 §6.4.3). The envelope does not change. | Shantanu Chaudhary (with Claude Code; review by Codex) |
 
 **Cross-references (authoritative, do not duplicate):**
 
@@ -530,7 +531,7 @@ Field rules:
 | `idempotency_key` | **Required iff the intent is `mutating: true`.** Generated at INTENT_ANALYSIS, persisted in `supervisor_sessions.idempotency_key` before dispatch (FSM spec §4). Stable across retries. Absent for read intents. |
 | `phase` (v1.2) | `prepare` or `execute`. **Read intents** are always `execute`. A **mutating** intent is dispatched as `prepare` any number of times during REASONING (fetch the bill, force the live balance check of FTS gate G3, compute what will be shown for approval) and as `execute` exactly once per attempt, only after every gate has passed and the kernel's Phase 1 COMMIT has put the session in EXECUTION. In `prepare` the module MUST NOT call any mutating provider operation, MUST NOT touch the idempotency ledger, and its `success` means "ready for approval", never "done" (§6.3). The DPI Gateway refuses a mutating provider operation (BBPS payment, ONDC confirm) from a dispatch whose phase is not `execute`. |
 | `recovery` (v1.2) | Null except on a Healer-ordered same-key resubmission: `{"mode": "resubmit", "reason": "provider_not_found", "not_after": "<timestamp>"}`. Only the kernel sets it, only after the resubmission gate (FTS §6.4.1) has passed for this very dispatch. It is what permits a module to call the provider again for a ledger row that is `pending` (§6.4). `not_after` (v1.3) is the end of the provider's idempotency window less our margin. |
-| Last check before money leaves (v1.3) | Immediately before it writes a BBPS payment request to the socket, the **DPI Gateway** refuses when `deadline_at` has been reached (v1.5: it is the end of the send interval that every other worker relies on), when `recovery.not_after` has passed, or when the `reverified_at` of the balance consent is more than 60 seconds old. It reads the clock itself; it does not trust an earlier check. A refusal here is a definite "nothing was sent by this dispatch" (§6.4 rule 4). |
+| Last check before money leaves (v1.3) | Immediately before it writes a BBPS payment request to the socket, the **DPI Gateway** refuses when `deadline_at` has been reached (v1.5: it is the end of the send interval that every other worker relies on), when `recovery.not_after` has passed, or when the `reverified_at` of the balance consent is more than 60 seconds old. It reads the clock itself; it does not trust an earlier check. **One permit, one write (v1.6):** transport retries, redirects and connection replay are switched off for `POST /payment`, and in a `finally` block, after the response or after closing the socket, the Gateway ends the session's send permit (FTS §6.4.3). The Gateway is kernel code; the module neither sees nor ends the permit. A refusal here is a definite "nothing was sent by this dispatch" (§6.4 rule 4). |
 | `session_id` | FK to `supervisor_sessions`. Lets the module correlate with the resource lock the Supervisor holds. Modules never write to this table. |
 | `actor.acting_as` | Non-null when a proxy acts for a managed profile: `{"managed_user_id": "...", "proxy_assignment_id": "..."}`. The Supervisor has already validated the proxy assignment; the module records `PROXY_ACTION` semantics in its audit events. |
 | `intent.automation_tier` | The tier this dispatch runs at. Supervisor guarantees `tier ≤ manifest ceiling` and that Level ≥1 approval gates already passed. Modules MUST NOT re-prompt the user. |
@@ -1067,6 +1068,12 @@ From Codex's PRD reviews the same day: role-change delivery and live authorisati
 |---|---|---|
 | PR #30, 1 | A dispatch could outlive the claim it was permitted under | §6.2 `deadline_at` and the Gateway's last check; FTS v1.6 §6.4.2 |
 
+### Round 6 — Codex's follow-up review, 2026-12-30 (applied in v1.6)
+
+| Finding | Subject | Applied in |
+|---|---|---|
+| PR #30, 2 | A sender frozen after the last clock check | §6.2 one permit, one write; FTS v1.7 §6.4.3 |
+
 **END OF DOCUMENT**
 
-*Phase 1 Build Gate: this is P0 document 5 of 5. On freeze (when Codex confirms v1.5), the Build Gate closes and simulator-suite work begins.*
+*Phase 1 Build Gate: this is P0 document 5 of 5. On freeze (when Codex confirms v1.6), the Build Gate closes and simulator-suite work begins.*
