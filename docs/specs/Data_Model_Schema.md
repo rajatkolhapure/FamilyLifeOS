@@ -2,7 +2,7 @@
 
 _FamilyLifeOS Core — Canonical Database Specification_
 
-> **Status:** v1.5 — REVISION IN REVIEW (findings of Codex's targeted re-review applied; re-freezes when Codex confirms them), Phase 1 (Foundation) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
+> **Status:** v1.6 — REVISION IN REVIEW (findings of Codex's confirmation review applied; re-freezes when Codex confirms them), Phase 1 (Foundation) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
 > **Canonical copy.** Converted to Markdown on 2026-09-16 from `Data_Model_Schema_v1.2.1.docx` (original kept in `archive/originals/`). v1.2.1 content was converted unchanged; the v1.3 revision was then made directly in this Markdown file (see §9.4 for the change summary). Superseded versions in the archive: `Data_Model_Schema.docx` (v1.0–v1.1), `Data_Model_Schema_v1.2.docx`.
 > **Cited elsewhere as:** Data Model v1.5, Data Model v1.4 and v1.3 (the revisions it corrects), Data_Model_Schema v1.2.1 (frozen predecessor), Data_Model_Schema_v1_2_1, DM §n.
 
@@ -17,6 +17,7 @@ _FamilyLifeOS Core — Canonical Database Specification_
 | v1.3 | 2026-09-17 | Revision for the founder decisions of 2026-09-17 and Inconsistency Register items 1–3, 7, 8, 10–12 (see §9.4 for the full list): roles renamed spouse→member, child→minor; resource lock moved to its own `resource_lock` table (§3.11); `supervisor_sessions` gains intent_type, bbps_transaction_ref_id, healer_poll_count, session_notes; `offline_task_queue.status` gains 'cancelled'; `consent_handles.provider` gains 'ONDC'; `consent_records`, `consent_ui_disclosures` and the enforce_dpi_handle trigger folded in from Consent Manager v1.1 (§3.12–3.13); registry tables folded in from Module Registry (§3.14–3.15); `role_module_permissions` and the four kernel views (§3.16–3.17); audit write protocol `fn_lock_audit_tail` / `fn_append_audit` (§3.18); action taxonomy widened to the union across specs (§6); session-expiry cleanup no longer aborts EXECUTION sessions (§7.4); NULL previous_hash serialises as '' (§3.6, Q12); seed UUIDs made valid (§8); all kernel objects in schema `core` (§1.1). No database exists yet, so V001 is authored from this version. | Shantanu Chaudhary (with Claude Code) |
 | v1.4 | 2026-09-21 | Codex review round 2 (issue #10: 17 findings; issue #9 finding 12; PR #22 finding 3) and four founder rulings of 2026-09-21, see §9.5: audit chain gets a per-family head row and a durable append sequence (`audit_chain_heads`, `audit_log.chain_seq`, `occurred_at`); the audit functions are schema-qualified with a pinned search_path and a narrow owner; purge anonymises the `users` row in place instead of deleting it (`purged_at`), so audit and consent references survive; `users.is_child`; proxy re-confirmation state on `consent_records`; composite FK to the disclosure shown; deletion no longer aborts EXECUTION sessions; `supervisor_sessions.resource_key` and one intent identifier for collision checks; lock history no longer cascades away with its session; kernel views filter to live, unexpired rows and are declared candidate references, not authorisation; relationship types guardian/ward and the view `v_guardians` (moved here from PR #22, with the live-subject fix); module audit codes registered with typed payloads (taxonomy is 52 codes); family-level settings table convention; seed runs clean as one migration; one SYSTEM_ACTOR_UUID. V001 is still authored directly from this version. | Shantanu Chaudhary (with Claude Code; review by Codex) |
 | v1.5 | 2026-12-30 | Codex's targeted re-review of PR #30 (findings 1, 2, 5, 6, 7, 8), see §9.6. (1) `supervisor_sessions.execution_started_at`: written once, in Phase 1, the only clock for zombie age and the provider window. (2) The purge erases a consent handle in place (`erased_at`) instead of deleting it, because the retained consent record references it; `granted_scope` is emptied only where the erased person is the **subject**. (3) Function ownership can be handed over by a migration role that is not a superuser; the executable block is in §9.4. (4) Q12 compares the end of the chain with `audit_chain_heads` in one snapshot, read by a verifier role. (5) What the hash does not cover is stated, and `details` rejects floating-point numbers. (6) Seed phone numbers cannot be dialled. (7) Task types `CONSENT_REVOKE` and `MODULE_HOOK`, which the other specs already relied on. | Shantanu Chaudhary (with Claude Code; review by Codex) |
+| v1.6 | 2026-12-30 | Codex's confirmation review of PR #30 (findings 1, 4 and 5), see §9.7. `supervisor_sessions` gains the recovery claim and the no-send mark; `offline_task_queue` gains the task type `ADMIN_OVERRIDE`; the lock order names all of a session's tasks, by `task_id`. | Shantanu Chaudhary (with Claude Code; review by Codex) |
 
 ## Table of Contents
 
@@ -605,6 +606,12 @@ CREATE TABLE supervisor_sessions (
   -- After it is set, a NOT_FOUND is a contradiction: the Healer neither resends nor closes (FTS §7.4).
   provider_seen_at  TIMESTAMPTZ,
 
+  -- v1.6: which worker may currently poll and decide about this payment, and since when (FTS §6.4.2).
+  recovery_claim      UUID,
+  recovery_claimed_at TIMESTAMPTZ,
+  -- v1.6: when it was decided that this payment was never sent. Written once, only while provider_seen_at IS NULL.
+  no_send_decided_at  TIMESTAMPTZ,
+
   -- Operational note set by the Healer or an Admin override (FTS §6.4, §11.3). Never PII.  [v1.3]
   session_notes     TEXT,
 
@@ -621,7 +628,8 @@ CREATE TABLE supervisor_sessions (
   created_at        TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
   updated_at        TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
 
-  CONSTRAINT chk_execution_started CHECK (fsm_state != 'EXECUTION' OR execution_started_at IS NOT NULL)
+  CONSTRAINT chk_execution_started CHECK (fsm_state != 'EXECUTION' OR execution_started_at IS NOT NULL),
+  CONSTRAINT chk_recovery_claim    CHECK ((recovery_claim IS NULL) = (recovery_claimed_at IS NULL))
 );
 
 -- Zombie sweep (FTS §6.4)  [v1.5]
@@ -712,6 +720,7 @@ CREATE TABLE offline_task_queue (
                      'NOTIFICATION',      -- Push/WhatsApp notification failed
                      'CONSENT_REVOKE',    -- Provider did not acknowledge a revocation (CM §2.2, §4.3)  [v1.5]
                      'MODULE_HOOK',       -- on_role_changed delivery (Module Registry §6.7)  [v1.5]
+                     'ADMIN_OVERRIDE',    -- An admin's decision about a payment, not finished yet (FTS §11.3)  [v1.6]
                      'AUDIT_LOG_WRITE'    -- Audit log write failed (CRITICAL)
                    )),
 
@@ -1233,7 +1242,7 @@ async with conn.transaction():                     # READ COMMITTED, the Postgre
 ```
 
 Contention and retry (v1.4):
-- Lock the chain head **last among row locks and as late as possible**: business rows first, in this order: `families` (FOR UPDATE for cardinality), the session row, the queue task row, the resource lock; then the audit head, then COMMIT. After each wait, re-read the state the write depends on; if another writer has already done the work, commit without appending (FTS §4.7). One order everywhere means no deadlock between two writers of one family. The head lock serialises a family's writers for the few milliseconds between Step 1 and COMMIT; never hold it across an external call.
+- Lock the chain head **last among row locks and as late as possible**: business rows first, in this order: `families` (FOR UPDATE for cardinality), the session row, all open queue tasks of that session in `task_id` order (v1.6; inserting such a task locks the session row first), the resource lock; then the audit head, then COMMIT. After each wait, re-read the state the write depends on; if another writer has already done the work, commit without appending (FTS §4.7). One order everywhere means no deadlock between two writers of one family. The head lock serialises a family's writers for the few milliseconds between Step 1 and COMMIT; never hold it across an external call.
 - Transactions run at READ COMMITTED. A writer that waited on the head lock re-reads the row when the lock is granted and therefore hashes against the new head. Under REPEATABLE READ or SERIALIZABLE the same wait ends in SQLSTATE 40001; the caller retries the **whole business transaction** (at most 3 attempts, jittered 10–50 ms), never just the audit call.
 - `AUDIT_CHAIN_HEAD_MISMATCH` and `AUDIT_CHAIN_NOT_LOCKED` are programmer errors (hash computed before the lock, or Step 1 skipped). They abort the business transaction and are not retried.
 - Required tests (Test Automation Strategy, audit-chain package): two connections appending to an **empty** chain; two connections appending to an existing chain; two rows in one transaction; a caller with `search_path` pointing at a schema that contains its own `audit_log`; a module role attempting direct DML on `core.audit_log` and `core.audit_chain_heads`. In every passing case both business operations commit and Q12 verifies one linear chain with `chain_seq` 1..n.
@@ -2027,6 +2036,14 @@ Still no database, so these too are edits to what V001 will contain. "PR #30 f2"
 | 42 | `supervisor_sessions.provider_seen_at` | §3.7 | Founder ruling 2026-12-30, register item 28; FTS v1.4 §7.4 |
 
 Dependent documents updated in the same pull request: Consent Manager v1.5, Module Registry v1.3, Financial Transaction Safety v1.4, AGENTS.md invariants 13, 16, 17, 19, 22 and 24.
+
+### 9.7 v1.6 Change Summary
+
+| # | Change | Where | Origin |
+|---|---|---|---|
+| 43 | `supervisor_sessions.recovery_claim`, `recovery_claimed_at`, `no_send_decided_at` | §3.7 | PR #30 confirmation f1; FTS v1.5 §6.4.2 |
+| 44 | Lock order covers every open task of the session | §3.18 | PR #30 confirmation f4; FTS v1.5 §4.7 |
+| 45 | Task type `ADMIN_OVERRIDE` | §3.9 | PR #30 confirmation f5; FTS v1.5 §11.3 |
 
 ## 10. Open Issues & Q&A
 

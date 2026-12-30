@@ -2,10 +2,10 @@
 
 _Payment execution protocol, two-phase commit, the Healer, zombie recovery, refunds, FIN error taxonomy_
 
-> **Status:** v1.4 — REVISION IN REVIEW (change-controlled edits to §4, §5, §6, §7 and §11.3 from Codex's targeted re-review of v1.3; the five gates and the key rules are unchanged; re-freezes when Codex confirms them) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
+> **Status:** v1.5 — REVISION IN REVIEW (change-controlled edits to §4, §5, §6, §7 and §11.3 from Codex's re-reviews of v1.3 and v1.4; the five gates and the key rules are unchanged; re-freezes when Codex confirms them) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
 > **Canonical copy.** Converted to Markdown on 2026-09-16 from `Tech_Spec_Financial_Transaction_Safety_v1.1.docx` (original kept in `archive/originals/`). Content is unchanged; only formatting was converted. Superseded versions in the archive: `Tech_Spec_Financial_Transaction_Safety_v1.0.docx`.
 > **Cited elsewhere as:** Tech_Spec_Financial_Transaction_Safety v1.1, Financial Safety spec, FTS §n.
-> **Note:** Depends on: Data Model v1.5 (`resource_lock` §3.11, `supervisor_sessions` §3.7, audit write protocol §3.18) • Module Registry v1.3 (§6.4 ledger and fence, §6.7 hooks and ownership) • Tech_Spec_Supervisor_State_Machine v2.1 • NFR v2.2 • Consent Manager v1.5 (gate G5).
+> **Note:** Depends on: Data Model v1.6 (`resource_lock` §3.11, `supervisor_sessions` §3.7, audit write protocol §3.18) • Module Registry v1.4 (§6.4 ledger and fence, §6.7 hooks and ownership) • Tech_Spec_Supervisor_State_Machine v2.1 • NFR v2.2 • Consent Manager v1.5 (gate G5).
 
 ## 0. Document Governance
 
@@ -16,6 +16,7 @@ _Payment execution protocol, two-phase commit, the Healer, zombie recovery, refu
 | v1.2 | 2026-09-17 | Alignment release, no protocol change: (1) `session_status` renamed to `fsm_state` throughout to match Data Model v1.3 §3.7 (Inconsistency Register item 2); the columns `intent_type`, `bbps_transaction_ref_id`, `healer_poll_count` and `session_notes` this spec uses now exist there; (2) `resource_lock` is the table of Data Model v1.3 §3.11 — `DELETE FROM resource_lock` in the code blocks below is to be read as the release UPDATE (released_at, release_reason) defined there, and `resource_lock` is only ever released, never physically deleted (§9.2 note); (3) §1.3 wording fixed: every BBPS bill payment requires biometric approval regardless of amount (gate G4); the ₹100 figure comes from FSM §2's automation-tier examples (item 9); (4) action code BILL_PAYMENT_EXECUTED confirmed as canonical in Data Model v1.3 §6 (item 7); (5) audit rows are written through fn_lock_audit_tail / fn_append_audit (Data Model v1.3 §3.18), which is the §11.3 SELECT FOR UPDATE discipline made reusable. | Shantanu Chaudhary (with Claude Code) |
 | v1.3 | 2026-09-21 | Codex review round 2 (issue #9 findings 1–4; issue #10 findings 2, 6, 11, 12; PR #25 finding 7; PR #20 finding 8). No gate, key rule or Healer decision changes; what changes is who does each write and through what. (1) New §4.6: the **kernel** owns Phase 1 and Phase 2 (session and payment audit rows); the module owns its business row and idempotency ledger and is brought level by `reconcile()`. (2) Every audit write in this document goes through `fn_lock_audit_tail` / `fn_append_audit` (Data Model v1.4 §3.18); the code blocks that show `INSERT INTO audit_log` or lock "the latest audit row" are read that way, and a recovered payment passes the provider's execution time as `occurred_at`. (3) §4.5 crash scenario B now agrees with §6.4: NOT_FOUND inside 24 hours is resubmitted with the original key, not failed. (4) §5.3 collision query uses `intent_type = 'PAY_BILL'` and `supervisor_sessions.resource_key`. (5) §6.3 never reuses a `previous_hash` stored in a task payload. (6) §6.4 calls the module's `reconcile()` before Phase 2, resubmits through an `execute` dispatch with `recovery`, and keeps working when the paying user's account has since been deleted. (7) §11.3: `fsm_exit_state` is mapped (`SUCCESS`), not copied from the session state. Lock release is an UPDATE everywhere (Data Model §3.11). | Shantanu Chaudhary (with Claude Code; review by Codex) |
 | v1.4 | 2026-12-30 | Codex's targeted re-review of PR #30 (findings 1 and 3). (1) New §6.4.1, the resubmission gate: a queued resubmission is checked again at the moment it runs (session, payer, provider status, remaining provider window, consent for the exact purpose), and is closed without a send when any check says no. The original key and the original approval are kept. (2) New §4.7, the closing transaction: one procedure and one lock order for everything that takes a session out of EXECUTION; state is re-read after the locks, so a second completion writes nothing. (3) Elapsed time counts from `execution_started_at`, not from `updated_at`, which every Healer poll moves. (4) No provider call or module call happens while a database lock is held (§6.4). (5) The queue runs a `BILL_PAYMENT` task only when it is marked as a resubmission; the admin-review tasks of §4.4 use the same type and must never be sent. (6) §5.4 no longer aborts a session in EXECUTION. (7) Founder ruling of 2026-12-30 (register item 28): a payment that BBPS reports as PENDING is never moved to FAILED by elapsed time. After 4 hours the admin gets a critical alert; the session stays in EXECUTION and the biller stays locked until BBPS gives a definite answer or an admin overrides (§6.4, §7, §9.3, §11). `provider_seen_at` records that BBPS has known the payment, so a later NOT_FOUND cannot close or resend it. | Shantanu Chaudhary (with Claude Code; review by Codex) |
+| v1.5 | 2026-12-30 | Codex's confirmation review of v1.4 (PR #30, five findings; the founder's pending-payment ruling is unchanged). (1) New §6.4.2, the recovery claim: one worker at a time may poll and decide about a session, and "this was never sent" is decided under the session lock before the module is told, so an old NOT_FOUND cannot override a newer PENDING. (2) Every positive BBPS answer is stored in the same transaction as the task it causes; a confirmation poll that contradicts it neither resends nor fails (§6.3, §7.4). (3) An acknowledged PENDING without a reference is told apart from a timeout (`provider_acknowledged`, §7.4). (4) The closing transaction locks all of the session's tasks in one order and updates only those (§4.7). (5) The admin override is a durable request that settles the module first and the kernel second, survives a restart, and releases the lock after COMMIT like every other close (§11.3). | Shantanu Chaudhary (with Claude Code; review by Codex) |
 
 > 📋 STATUS: HARDENED v1.1 — Architecture Frozen
 > This document specifies the complete financial transaction safety protocol for FamilyLifeOS v1.
@@ -363,7 +364,7 @@ An `execute` dispatch that ends without a valid response (module exception, inva
 
 ### 4.7 The closing transaction (v1.4)
 
-Four callers can take a payment session out of EXECUTION: the kernel's normal Phase 2, the Healer's AUDIT_LOG_WRITE recovery (§6.3), the Healer's zombie sweep (§6.4), and the admin override (§11.3). Two of them can arrive together: a slow Phase 2 and a Healer run, or a Healer run and an admin. v1.3 locked the audit chain first and never looked at the session again, so the one that waited wrote a second audit row for the same payment. All four now use one procedure:
+Four callers can take a payment session out of EXECUTION: the kernel's normal Phase 2, the Healer's AUDIT_LOG_WRITE recovery (§6.3), the Healer's zombie sweep (§6.4), and the admin override (§11.3). Two of them can arrive together: a slow Phase 2 and a Healer run, or a Healer run and an admin. v1.3 locked the audit chain first and never looked at the session again, so the one that waited wrote a second audit row for the same payment. All four now use one procedure (step 2, step 3 and step 6 revised in v1.5):
 
 ```text
 close_payment(session_id, idempotency_key, action, exit_state, new_fsm_state, details, occurred_at, task_id?)
@@ -373,21 +374,27 @@ BEFORE the transaction, no lock held:
 
 BEGIN   -- READ COMMITTED
   1. SELECT fsm_state, idempotency_key, user_id FROM supervisor_sessions WHERE session_id = $1 FOR UPDATE
-  2. if task_id: SELECT status FROM offline_task_queue WHERE task_id = $2 FOR UPDATE
+  2. SELECT task_id FROM offline_task_queue                          -- v1.5: the whole set, not only the caller's task
+       WHERE family_id = $fid AND payload->>'session_id' = $1
+         AND task_type IN ('AUDIT_LOG_WRITE', 'BILL_PAYMENT', 'ADMIN_OVERRIDE') AND status IN ('pending','processing')
+       ORDER BY task_id FOR UPDATE                                    -> locked_tasks
   3. RE-CHECK, using only what steps 1 and 2 returned:
        fsm_state = 'EXECUTION' AND idempotency_key = the caller's key?
          NO  -> somebody has already closed it. Set the task to 'succeeded' if it is still open.
                 COMMIT. Append nothing, notify nobody. Return ALREADY_CLOSED.
+       closing as "never sent" (§6.4.1)? then also: no_send_decided_at IS NOT NULL AND provider_seen_at IS NULL
+         NO  -> ROLLBACK. The session stays in EXECUTION, the lock stays held; critical alert (FIN_012).  (v1.5)
   4. SELECT lock_id FROM resource_lock WHERE session_id = $1 AND released_at IS NULL FOR UPDATE
   5. fn_lock_audit_tail -> hash in application code -> fn_append_audit(action, details, exit_state, occurred_at)
   6. UPDATE supervisor_sessions SET fsm_state = new_fsm_state WHERE session_id = $1
-     UPDATE offline_task_queue SET status = 'succeeded' for this task and every other open task of this session
+     UPDATE offline_task_queue SET status = 'succeeded' WHERE task_id = ANY(locked_tasks)              -- v1.5
 COMMIT
 AFTER the COMMIT: release the lock (UPDATE resource_lock, Data Model §3.11), then notify.
 ```
 
-- **Lock order is binding:** session row, task row, resource lock, audit chain head. This is Data Model §3.18's rule, "business rows first, the chain head last", with the names filled in. One order for every caller means no deadlock.
-- **Exactly one audit row per outcome.** Step 3 decides it, not the caller's earlier read. A test that counts rows is the proof: for each pair of callers, both start, one is held between steps 1 and 5, both finish, and the chain holds one closing row.
+- **Lock order is binding:** session row, the session's task rows by `task_id`, resource lock, audit chain head. This is Data Model §3.18's rule, "business rows first, the chain head last", with the names filled in. One order for every caller means no deadlock.
+- **The task set cannot grow while it is locked (v1.5).** Whoever inserts a task that carries a `session_id` locks the session row first. An admin-review item (§4.4) carries no `session_id` and is never closed here.
+- **Exactly one audit row per outcome.** Step 3 decides it, not the caller's earlier read. A test that counts rows is the proof: for each pair of callers, both start, one is held between steps 1 and 5, both finish, and the chain holds one closing row. v1.5 adds: a normal Phase 2 (no task) against a P1 task and a P3 task of the same session, all at once: no deadlock, both tasks end, one closing row.
 - If the caller finds the session closed with a **different** outcome (the Healer reads SUCCESS, an admin has set FAILED), it still writes nothing and raises the FIN_012 admin alert.
 - Exit pairs for payments: `BILL_PAYMENT_EXECUTED` goes with `SUCCESS`; `BILL_PAYMENT_FAILED`, `BILL_PAYMENT_ZOMBIE_FAILED` and `BILL_PAYMENT_HEALER_FAILED_CONFIRMATION` go with `FAILED`; `BILL_PAYMENT_INITIATED` carries NULL; `ADMIN_SESSION_OVERRIDE` carries the mapped new status.
 - `details` of `BILL_PAYMENT_EXECUTED` include `executed_at`, the provider's execution time, as well as the `occurred_at` argument, because the hash covers only `details` (Data Model v1.5 §3.6).
@@ -531,6 +538,7 @@ IF healer_global_failure_count >= 3:
 | Priority | Task Type | Condition | Rationale |
 |---|---|---|---|
 | P1 — CRITICAL | AUDIT_LOG_WRITE | Payment succeeded (BBPS confirmed), audit log INSERT failed. Session in EXECUTION. | Money moved. No paper trail. Highest legal and trust risk. |
+| P1 — CRITICAL | ADMIN_OVERRIDE (v1.5) | An admin's decision is stored but not finished (§11.3) | A person has decided. Finish it on both sides, exactly once. |
 | P2 — HIGH | Zombie Sessions | supervisor_sessions WHERE fsm_state='EXECUTION' AND execution_started_at < NOW() - 5min | Money may have moved. Outcome unknown. Blocking resource lock. |
 | P3 — MEDIUM | BILL_PAYMENT resubmissions | offline_task_queue WHERE task_type='BILL_PAYMENT' AND status='pending' AND next_retry_at <= NOW() AND payload->>'resubmit' = 'true' | The provider said NOT_FOUND when the task was queued. That may no longer be true, so each task passes the resubmission gate (§6.4.1) when it runs. A `BILL_PAYMENT` task without `resubmit` is an admin-review item (§4.4); the Healer never executes it. |
 | P4 — LOW | CONSENT_REFRESH | offline_task_queue WHERE task_type='CONSENT_REFRESH' | Data staleness. No financial risk. |
@@ -564,8 +572,8 @@ FOR each task:
   # session, then task, then the resource lock, then the chain head; re-reads the state; and if the session has
   # left EXECUTION it marks the task 'succeeded' and appends nothing. The hash of step 2 is computed inside it.
 
-  # 1. Verify the BBPS transaction is still confirmed (paranoia check)
-  bbps_status = GET_BBPS_STATUS(transaction_ref_id=payload.transaction_ref_id)
+  # 1. Verify the BBPS transaction is still confirmed (paranoia check). v1.5: under the recovery claim (§6.4.2)
+  bbps_status = GET_BBPS_STATUS(idempotency_key=payload.idempotency_key, transaction_ref_id=payload.transaction_ref_id)
 
   IF bbps_status == 'SUCCESS':
     # 2. Recompute hash using canonical payload
@@ -594,6 +602,12 @@ FOR each task:
     UPDATE offline_task_queue SET status='succeeded'  # task resolved, outcome is FAILED
     push_notification('⚠ Payment outcome unclear. Admin has been notified.')
     alert_admin(FIN_012)
+
+  ELIF bbps_status IN ('NOT_FOUND', 'PENDING'):
+    # v1.5: a contradiction. BBPS had said SUCCESS when this task was queued, and provider_seen_at records it.
+    # Never resend, never mark FAILED, never drop the task. The session stays in EXECUTION, the lock stays held.
+    increment_retry(task, backoff_schedule)
+    alert_admin(CRITICAL: FIN_012, 'BBPS confirmed this payment and now reports ' + bbps_status)
 
   ELIF exception:
     # DB or BBPS unreachable — back off and retry
@@ -624,6 +638,9 @@ ORDER BY s.updated_at;   -- v1.4: least recently polled first, so long-pending p
 FOR each zombie_session:
   elapsed = NOW() - zombie_session.execution_started_at   # v1.4: fixed at Phase 1, so 30 min / 4 h / 23 h are reached
 
+  # Step 0 (v1.5): take the recovery claim (§6.4.2). Not obtained -> next session. Everything written below is
+  # written under the session row lock and only while the claim is still this worker's.
+
   # Step 1: Query BBPS for authoritative status
   bbps_status = GET_BBPS_STATUS(
     idempotency_key   = zombie_session.idempotency_key,
@@ -636,11 +653,14 @@ FOR each zombie_session:
     CASE 'SUCCESS':
       # Money moved, outcome known — write audit log
       # v1.4: in a short transaction: session FOR UPDATE, still EXECUTION?, no open AUDIT_LOG_WRITE task for it?
+      # v1.5: the same transaction sets provider_seen_at (if NULL) and bbps_transaction_ref_id. The answer and the
+      # task it causes are stored together or not at all, so a restart cannot forget that BBPS confirmed the payment.
       queue_task(AUDIT_LOG_WRITE, priority=P1, payload={session details})
       # Task will be processed in next Healer run (P1 priority)
 
     CASE 'FAILED':
       # Money did not move (or was reversed by BBPS)
+      # v1.5: first store the answer (provider_seen_at), as for SUCCESS.
       # v1.3: finance.reconcile(idempotency_key, outcome='failed') first, then the closing transaction (§4.7):
       log_audit(action='BILL_PAYMENT_ZOMBIE_FAILED', actor=SYSTEM_ACTOR_UUID)
       UPDATE supervisor_sessions SET fsm_state='FAILED'
@@ -717,6 +737,7 @@ A resubmission sends real money some minutes or hours after the user approved it
 
 ```text
 RESUBMIT(task)                                             not_after = execution_started_at + 23 h
+  0. Recovery claim (§6.4.2, v1.5):                                        not obtained -> next run
   1. Session (plain read): fsm_state = 'EXECUTION' and the same key?       NO -> task 'succeeded', stop
                            provider_seen_at IS NULL?                       NO -> task 'cancelled', no send, no close (§7.4)
   2. Provider status for the key:   NOT_FOUND            -> continue
@@ -728,7 +749,7 @@ RESUBMIT(task)                                             not_after = execution
      (AA_BALANCE_FETCH, the payer):   PASS -> stamp a NEW reverified_at
                                       FAIL -> close without a send
                                       provider unreachable -> no send; session stays in EXECUTION; next run
-  6. Short transaction: session FOR UPDATE, task FOR UPDATE; repeat 1, 3, 4 and the database reads of 5;
+  6. Short transaction: session FOR UPDATE, task FOR UPDATE; the claim is still ours (v1.5); repeat 1, 3, 4 and the database reads of 5;
      task -> 'processing'; COMMIT
   7. Dispatch phase=execute with the ORIGINAL key, recovery = {mode: 'resubmit', reason: 'provider_not_found',
      not_after}, the new reverified_at, and deadline_at = the earlier of now + 30 s and not_after
@@ -743,10 +764,48 @@ RESUBMIT(task)                                             not_after = execution
 | When a check says no | The Healer does |
 |---|---|
 | `elapsed` < 30 min | Sends nothing, leaves the session in EXECUTION, looks again next run |
-| `elapsed` ≥ 30 min, step 2 of **this** run said NOT_FOUND, and `provider_seen_at` is NULL | `reconcile(outcome='not_executed')`, which makes the key unusable in the module ledger, also when no ledger row existed (Module Registry §6.4, §6.7). Then `close_payment` (§4.7): `BILL_PAYMENT_ZOMBIE_FAILED`, details `reason` = `payer_deleted` \| `consent_ended` \| `window_closed`, session FAILED, lock released. The user, if still a member, is told: "This bill was not paid. Please start again if you still want to pay it." |
+| `elapsed` ≥ 30 min, step 2 of **this** run said NOT_FOUND, and `provider_seen_at` is NULL | v1.5: first the no-send decision of §6.4.2; if it is refused, nothing else in this row happens. Then `reconcile(outcome='not_executed')`, which makes the key unusable in the module ledger, also when no ledger row existed (Module Registry §6.4, §6.7). Then `close_payment` (§4.7): `BILL_PAYMENT_ZOMBIE_FAILED`, details `reason` = `payer_deleted` \| `consent_ended` \| `window_closed`, session FAILED, lock released. The user, if still a member, is told: "This bill was not paid. Please start again if you still want to pay it." |
 | `reconcile` fails or raises | Session stays in EXECUTION; admin alert |
 
 **Required tests** (simulator journal, injected clock). In each of the first six, no `POST /payment` is sent after the event: consent withdrawn after queueing; consent expired after queueing; payer deleted after queueing; task queued at 22 h 59 min and run at 23 h 01 min; the process stalled between steps 6 and 7 until `not_after`; the original request surfacing as SUCCESS between queueing and running (audited once). Then: consent provider unreachable, then back (one send, on the later run); a crash more than 60 seconds before the resubmission (it succeeds with a fresh `reverified_at`, where v1.3 failed with `MOD_CONSENT_STALE`); an admin-review `BILL_PAYMENT` task is never sent.
+
+#### 6.4.2 The recovery claim and the no-send decision (v1.5)
+
+The Redis lock (§6.1.1) expires after 10 minutes, so two workers can overlap. In v1.4 worker A could read NOT_FOUND and stall; worker B could then store PENDING; and A, still holding its old answer, told the module "not executed", which released the reservation. The closing transaction looked only at state and key and let it through.
+
+**Claim.** Before a worker asks BBPS about a session, it takes the session for itself:
+
+```sql
+UPDATE supervisor_sessions
+SET recovery_claim = $my_claim, recovery_claimed_at = $now, healer_poll_count = healer_poll_count + 1
+WHERE session_id = $1 AND family_id = $2 AND fsm_state = 'EXECUTION'
+  AND (recovery_claim IS NULL OR recovery_claimed_at < $now - INTERVAL '10 minutes')
+  AND NOT EXISTS (SELECT 1 FROM offline_task_queue q WHERE q.family_id = $2 AND q.task_type = 'ADMIN_OVERRIDE'
+                  AND q.payload->>'session_id' = $1::text AND q.status IN ('pending','processing'))
+RETURNING no_send_decided_at;
+```
+
+- `$my_claim` is a fresh UUID per worker and session. A finished worker sets `recovery_claim` back to NULL, but only where it is still its own.
+- **An answer is only worth something to the current claim.** Storing a BBPS answer, queueing a task, sending and deciding all start with `SELECT … FOR UPDATE` on the session and stop if `recovery_claim` is no longer `$my_claim`. The worker then drops its answer; the new holder has asked again.
+- Ten minutes is longer than any dispatch can live (30 seconds, §6.4.1 step 7), so a new holder never decides while the old one's request may still leave.
+
+**The no-send decision.** Before anything is told to the module, in one short transaction:
+
+```sql
+UPDATE supervisor_sessions SET no_send_decided_at = $now
+WHERE session_id = $1 AND family_id = $2 AND fsm_state = 'EXECUTION' AND idempotency_key = $key
+  AND recovery_claim = $my_claim AND provider_seen_at IS NULL;      -- 0 rows: refused, nothing is told to the module
+```
+
+Then `reconcile(outcome='not_executed')`, then the closing transaction. Both evidence and decision are written to the same locked row, so one of them is first:
+
+| First | Then |
+|---|---|
+| BBPS has reported the payment (`provider_seen_at`) | The decision is refused. Ledger, reservation, session and lock are untouched |
+| The decision (`no_send_decided_at`) | No worker polls or sends again. A worker that claims the session and sees the mark only finishes the job: `reconcile`, then close. This is also the recovery after a crash between the steps |
+| The decision, and afterwards a late answer to the original request shows that BBPS has the payment | `provider_seen_at` is stored, the closing transaction refuses (§4.7 step 3), the biller stays locked, critical alert (FIN_012). The module may already have released the reservation; register item 32 |
+
+**Required tests** (two workers, injected clock): A reads NOT_FOUND after the cutoff and is held; the claim expires; B claims and stores PENDING; A continues: refused, the ledger row is still `pending`, the reservation is intact, no closing audit row, a second payment gets FIN_009. The same with B storing SUCCESS. SUCCESS stored, restart, confirmation poll says NOT_FOUND: no `POST /payment`, no close, alert. Crash after the decision and before `reconcile`; crash between `reconcile` and the close: the next run finishes with one closing row and one release.
 
 ### 6.5 Healer Backoff Schedule
 
@@ -818,7 +877,7 @@ Is fsm_state = 'EXECUTION' AND execution_started_at < NOW() - 5 min?
 Founder ruling, 2026-12-30: **keep it open and alert the admin.** Once BBPS has reported a payment, only three things close it: BBPS says SUCCESS, BBPS says FAILED, or an admin overrides (§11.3). Elapsed time never does.
 
 - **What the family sees.** The biller stays locked: a new payment to it is refused with FIN_009. The payer and the admins see the payment as "being verified", not as failed. Other billers are not affected.
-- **`provider_seen_at`** (Data Model §3.7) is set the first time BBPS reports the payment, whether in the answer to the payment request (the module's `executed_unconfirmed` side effect then carries the BBPS reference, Module Registry §6.3) or to a status poll, and is never cleared. A NOT_FOUND after that is a contradiction and goes to the admin.
+- **`provider_seen_at`** (Data Model §3.7) is set the first time BBPS reports the payment as PENDING, SUCCESS or FAILED, whether in the answer to the payment request (v1.5: the module's `executed_unconfirmed` side effect then says `provider_acknowledged: true`, with the BBPS reference if there was one, Module Registry §6.3; a timeout says `false` and sets nothing) or to a status poll, and is never cleared. A NOT_FOUND after that is a contradiction and goes to the admin.
 - **Alerts.** High at 30 minutes, once. Critical at 4 hours, then once every 24 hours until the payment is closed. The payer gets one message at 4 hours.
 - **Polling** continues on every Healer run, least recently polled first, so that a few stuck payments cannot starve new ones (§6.1.2).
 - **A payer who has deleted their account.** The nightly purge waits for the payment to close (Data Model §7.1), so a payment that stays pending also delays the erasure. The critical alert says so when it applies; the admin override ends the wait.
@@ -991,7 +1050,7 @@ The Admin must have a dedicated Financial Safety section in the dashboard showin
 ```sql
 -- Admin manual override — only available to ADMIN role via secure dashboard endpoint
 -- Requires: fresh biometric auth + reason text (min 20 chars)
--- Triggers: mandatory audit log entry before status change
+-- Triggers: mandatory audit log entry in the same transaction as the status change
 
 POST /api/v1/admin/sessions/{session_id}/override
 {
@@ -1001,61 +1060,38 @@ POST /api/v1/admin/sessions/{session_id}/override
   'admin_user_id':     '$admin_user_id'
 }
 
--- Server-side implementation (MUST follow this exact order):
+-- Server-side implementation (v1.5; MUST follow this exact order). v1.4 closed only the kernel's rows: the module's
+-- ledger stayed 'pending' and its reservation stayed taken for ever.
 
-BEGIN TRANSACTION;
+-- Step 1: validate. Admin of this family, fresh passkey, reason of 20 characters or more.
 
-  -- Step 0 (v1.4): lock and re-check in the order of §4.7, BEFORE the chain head:
-  --   session row FOR UPDATE -> still in 'EXECUTION'? If not, ROLLBACK and return 409: "already resolved as ...".
-  --   open queue tasks of this session FOR UPDATE (set to 'cancelled' in Step 5)
-  --   the live resource_lock row FOR UPDATE
-  -- module.reconcile(...) with the matching outcome runs before BEGIN, so that the module and the kernel agree.
+-- Step 2: store the decision. One short transaction:
+BEGIN;
+  SELECT fsm_state, idempotency_key FROM supervisor_sessions WHERE session_id = $1 AND family_id = $2 FOR UPDATE;
+    -- not in EXECUTION            -> ROLLBACK, 409 "already resolved as ..."
+    -- an open ADMIN_OVERRIDE task -> ROLLBACK, 409 (same outcome: "already in progress")
+  INSERT INTO offline_task_queue (family_id, user_id, task_type, payload) VALUES ($2, $admin_user_id, 'ADMIN_OVERRIDE',
+    {session_id, idempotency_key, new_status, admin_user_id, reason});          -- reason: register item 26
+  UPDATE supervisor_sessions SET recovery_claim = $task_id, recovery_claimed_at = NOW() WHERE session_id = $1;
+COMMIT;   -- every Healer worker has now lost its claim (§6.4.2). From here a restart finishes the job, not the admin.
 
-  -- Step 1 (v1.3: implemented as SELECT core.fn_lock_audit_tail($family_id), which locks the family's
-  -- chain-head row and also works for a family with no audit rows yet; the SELECT below is the v1.1 text).
-  -- Lock the latest audit_log row for this family.
-  -- This prevents the Healer from concurrently writing a new audit entry
-  -- between our previous_hash fetch and our INSERT, which would corrupt
-  -- the hash chain (our entry would reference a stale previous_hash).
-  SELECT log_id, current_hash
-  FROM audit_log
-  WHERE family_id = $family_id
-  ORDER BY timestamp DESC
-  LIMIT 1
-  FOR UPDATE;  -- row-level lock: Healer must wait until this transaction commits
+-- Steps 3 to 5 run at once in the request, and again from the queue (P1) until the task is closed.
 
-  -- Step 2: Use the locked row's current_hash as our previous_hash.
-  -- Recompute inside the transaction — never use a value fetched before BEGIN.
-  previous_hash = locked_row.current_hash
-  new_log_id    = gen_random_uuid()
-  current_hash  = SHA256(new_log_id || admin_user_id || 'ADMIN_SESSION_OVERRIDE'
-                         || canonical_details || previous_hash)
+-- Step 3: ask BBPS once more, no lock held. A definite answer that contradicts the admin (SUCCESS against FAILED, or
+--   FAILED against SUCCESS) -> store it (provider_seen_at), task 'cancelled', nothing closed, show the admin the answer.
+--   Same answer, PENDING, NOT_FOUND or unreachable -> continue: this is what the admin's judgement is for.
 
-  -- Step 3: Write audit log entry (BEFORE session status change)
-  INSERT INTO audit_log (
-    log_id, family_id, user_id, action, details,
-    previous_hash, current_hash, fsm_exit_state, timestamp
-  ) VALUES (
-    new_log_id, $family_id, $admin_user_id,
-    'ADMIN_SESSION_OVERRIDE',
-    '{"session_id":"$session_id","new_status":"$new_status",
-      "reason":"$reason","biometric_verified":true}',
-    previous_hash, current_hash,
-    -- v1.3: fsm_exit_state is MAPPED, never copied: 'SUCCESS_CONFIRMATION' -> 'SUCCESS', 'FAILED' -> 'FAILED'
-    -- (Data Model v1.4 §3.7 table). 'SUCCESS_CONFIRMATION' is not a legal value of that column.
-    map_exit_state($new_status), NOW()
-  );
+-- Step 4: settle the module: reconcile(idempotency_key, session_id, family_id, user_id, intent_code,
+--   outcome = 'executed' for SUCCESS_CONFIRMATION | 'failed' for FAILED, external_ref, occurred_at) (Module Registry §6.7).
+--   ok (also when the module already has this outcome) -> continue.
+--   raises (the module already recorded the other outcome, or never recorded a payment that is said to have succeeded)
+--     -> task 'cancelled', nothing closed, session stays in EXECUTION, lock held, the admin sees what is recorded.
+--   timeout or crash -> the task stays open; the next run repeats from Step 3.
 
-  -- Step 4: Change session status (AFTER audit log write, inside same transaction)
-  UPDATE supervisor_sessions
-    SET fsm_state = $new_status, updated_at = NOW()
-    WHERE session_id = $session_id;
-
-  -- Step 5: Release resource lock if held
-  DELETE FROM resource_lock WHERE session_id = $session_id;   -- the release UPDATE, reason 'admin_override'
-  -- v1.4: UPDATE offline_task_queue SET status = 'cancelled' for this session's open tasks
-
-COMMIT;
+-- Step 5: close with close_payment (§4.7): user = the admin, action = 'ADMIN_SESSION_OVERRIDE',
+--   details = {session_id, new_status, reason, biometric_verified: true}, exit_state = map_exit_state(new_status):
+--   'SUCCESS_CONFIRMATION' -> 'SUCCESS', 'FAILED' -> 'FAILED' (never copied, Data Model §3.7).
+--   AFTER its COMMIT: release the resource lock, reason 'admin_override'. A crash in between: §9.3 releases it.
 
 -- Step 6: Alert all family Admins (outside transaction — notification is non-atomic)
 notify_all_admins(family_id=$family_id,
@@ -1063,6 +1099,10 @@ notify_all_admins(family_id=$family_id,
 ```
 
 > ⚠ WARNING: The lock on the family's chain head (v1.4: taken after the session, task and resource-lock rows, §4.7) is what makes the hash chain safe under concurrency. Without it, a simultaneous Healer write could insert between our fetch and our INSERT, causing our entry to reference a now-stale previous_hash. The FOR UPDATE lock forces the Healer to wait until this transaction commits.
+
+**Restart.** Whatever the crash point, repeating Steps 3 to 5 is harmless: `reconcile` with the same outcome changes nothing, and the closing transaction appends nothing once the session has left EXECUTION. The result is one module outcome, one release or none, and one audit row.
+
+**Required tests:** FAILED with a `pending` ledger row, SUCCESS with a `pending` ledger row, FAILED with no ledger row; each also with a kill after Step 2, after Step 4 and after the COMMIT of Step 5, then recovery by the Healer. The module already final with the other outcome: nothing closed, biller locked. Two admins choosing different outcomes at once: one 409. BBPS answering SUCCESS at Step 3 against FAILED: not closed as failed.
 
 > ⚠ v1.4, overriding a pending payment to FAILED. This frees the biller, and the Healer stops asking BBPS about the payment. If BBPS completes it afterwards, the bill can be paid twice and nobody is told. The dashboard therefore shows, before the passkey prompt, the last BBPS answer and its time, and this text: "BBPS may still complete this payment. Mark it as failed only if BBPS or your bank has confirmed that no money was taken." The reason text names that source.
 
