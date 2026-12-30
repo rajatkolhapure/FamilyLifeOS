@@ -2,10 +2,10 @@
 
 _Payment execution protocol, two-phase commit, the Healer, zombie recovery, refunds, FIN error taxonomy_
 
-> **Status:** v1.7 — REVISION IN REVIEW (change-controlled edits to §4, §5, §6, §7 and §11.3 from Codex's re-reviews of v1.3 to v1.6; the five gates and the key rules are unchanged; re-freezes when Codex confirms them) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
+> **Status:** v1.8 — REVISION IN REVIEW (change-controlled edits to §4, §5, §6, §7 and §11.3 from Codex's re-reviews of v1.3 to v1.7; the five gates and the key rules are unchanged; re-freezes when Codex confirms them) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
 > **Canonical copy.** Converted to Markdown on 2026-09-16 from `Tech_Spec_Financial_Transaction_Safety_v1.1.docx` (original kept in `archive/originals/`). Content is unchanged; only formatting was converted. Superseded versions in the archive: `Tech_Spec_Financial_Transaction_Safety_v1.0.docx`.
 > **Cited elsewhere as:** Tech_Spec_Financial_Transaction_Safety v1.1, Financial Safety spec, FTS §n.
-> **Note:** Depends on: Data Model v1.8 (`resource_lock` §3.11, `supervisor_sessions` §3.7, audit write protocol §3.18) • Module Registry v1.6 (§6.2 last check, §6.4 ledger and fence, §6.7 hooks and ownership) • Tech_Spec_Supervisor_State_Machine v2.1 • NFR v2.2 • Consent Manager v1.5 (gate G5).
+> **Note:** Depends on: Data Model v1.9 (`resource_lock` §3.11, `supervisor_sessions` §3.7, audit write protocol §3.18) • Module Registry v1.6 (§6.2 last check, §6.4 ledger and fence, §6.7 hooks and ownership) • Tech_Spec_Supervisor_State_Machine v2.1 • NFR v2.2 • Consent Manager v1.5 (gate G5).
 
 ## 0. Document Governance
 
@@ -19,6 +19,7 @@ _Payment execution protocol, two-phase commit, the Healer, zombie recovery, refu
 | v1.5 | 2026-12-30 | Codex's confirmation review of v1.4 (PR #30, five findings; the founder's pending-payment ruling is unchanged). (1) New §6.4.2, the recovery claim: one worker at a time may poll and decide about a session, and "this was never sent" is decided under the session lock before the module is told, so an old NOT_FOUND cannot override a newer PENDING. (2) Every positive BBPS answer is stored in the same transaction as the task it causes; a confirmation poll that contradicts it neither resends nor fails (§6.3, §7.4). (3) An acknowledged PENDING without a reference is told apart from a timeout (`provider_acknowledged`, §7.4). (4) The closing transaction locks all of the session's tasks in one order and updates only those (§4.7). (5) The admin override is a durable request that settles the module first and the kernel second, survives a restart, and releases the lock after COMMIT like every other close (§11.3). | Shantanu Chaudhary (with Claude Code; review by Codex) |
 | v1.6 | 2026-12-30 | Codex's re-review of v1.5 (PR #30, four findings; no gate, key rule or founder ruling changes). (1) The **send interval**: a dispatch may write to BBPS only until `send_until`, which is stored on the session under its lock; nobody takes the session over, settles it or decides "never sent" before that interval has ended (§4.2, §6.4.1 step 6, §6.4.2, §11.3). (2) A task left in `processing` by a dead worker goes back to the queue when the next worker takes the session, and passes the whole gate again (§6.4.2). (3) The closing transaction reads every column its re-check uses, and a worker's close checks that the claim is still its own (§4.7). (4) The release of a claim is written out and clears both columns; the override takes its `task_id` from `RETURNING` (§6.4.2, §11.3). | Shantanu Chaudhary (with Claude Code; review by Codex) |
 | v1.7 | 2026-12-30 | Codex's follow-up review of v1.6 (PR #30, two findings; the founder's pending-payment ruling and register item 32 are unchanged). (1) A positive status answer is stored by whoever received it, also after its claim is gone; only the current owner acts on it (§6.4.2). (2) v1.6 relied on a one-hour margin against a sender that is frozen after its last clock check, and no margin bounds a pause. New **send permit** (§6.4.3): at most one request may be outstanding per payment, and nothing is resent, declared unsent, failed or overridden until that sender has finished or its process is confirmed to have ended. Only SUCCESS from BBPS itself closes a payment earlier. | Shantanu Chaudhary (with Claude Code; review by Codex) |
+| v1.8 | 2026-12-30 | Codex's follow-up review of v1.7 (PR #30, one finding). The 30-minute wait before "never sent" was counted from `send_until`, but a paused sender can send later than that. It now counts from `send_ended_at`, the latest moment at which a request can have left, stored when a permit ends; the NOT_FOUND must come from a poll **started** after the wait (§6.4.1, §6.4.2, §6.4.3). An admin's FAILED waits in the same way, and does not settle on evidence older than a possible send (§11.3). | Shantanu Chaudhary (with Claude Code; review by Codex) |
 
 > 📋 STATUS: HARDENED v1.1 — Architecture Frozen
 > This document specifies the complete financial transaction safety protocol for FamilyLifeOS v1.
@@ -767,7 +768,7 @@ RESUBMIT(task)                                             not_after = execution
                                       FAIL -> close without a send
                                       provider unreachable -> no send; session stays in EXECUTION; next run
   6. Short transaction: session FOR UPDATE, task FOR UPDATE; the claim is still ours (v1.5); repeat 1, 3, 4 and the database reads of 5;
-     send_permit IS NULL (v1.7, §6.4.3)?   NO -> no send; session stays in EXECUTION; next run
+     send_permit IS NULL (v1.7, §6.4.3) and no_send_decided_at IS NULL?   NO -> no send; session stays in EXECUTION; next run
      send_until := the earlier of now + 30 s and not_after (v1.6, §6.4.2); a new send_permit for this instance (v1.7); task -> 'processing'; COMMIT
   7. Dispatch phase=execute with the ORIGINAL key, recovery = {mode: 'resubmit', reason: 'provider_not_found',
      not_after}, the new reverified_at, and deadline_at = the send_until stored in step 6, never a fresh one (v1.6)
@@ -781,8 +782,8 @@ RESUBMIT(task)                                             not_after = execution
 
 | When a check says no | The Healer does |
 |---|---|
-| `elapsed` < 30 min, or less than 30 min since `send_until` (v1.6: a resubmission may have left, and the status API can lag behind it too) | Sends nothing, leaves the session in EXECUTION, looks again next run |
-| Otherwise, when no send permit is outstanding (v1.7, §6.4.3), step 2 of **this** run said NOT_FOUND, and `provider_seen_at` is NULL | v1.5: first the no-send decision of §6.4.2; if it is refused, nothing else in this row happens. Then `reconcile(outcome='not_executed')`, which makes the key unusable in the module ledger, also when no ledger row existed (Module Registry §6.4, §6.7). Then `close_payment` (§4.7): `BILL_PAYMENT_ZOMBIE_FAILED`, details `reason` = `payer_deleted` \| `consent_ended` \| `window_closed`, session FAILED, lock released. The user, if still a member, is told: "This bill was not paid. Please start again if you still want to pay it." |
+| `elapsed` < 30 min, or less than 30 min since the latest possible send (v1.8: the later of `send_until` and `send_ended_at`, §6.4.3; the status API can lag behind a resubmission too) | Sends nothing, leaves the session in EXECUTION, looks again next run |
+| Otherwise, when no send permit is outstanding (v1.7, §6.4.3), and the poll of step 2 was started after that wait (v1.8): step 2 of **this** run said NOT_FOUND, and `provider_seen_at` is NULL | v1.5: first the no-send decision of §6.4.2; if it is refused, nothing else in this row happens. Then `reconcile(outcome='not_executed')`, which makes the key unusable in the module ledger, also when no ledger row existed (Module Registry §6.4, §6.7). Then `close_payment` (§4.7): `BILL_PAYMENT_ZOMBIE_FAILED`, details `reason` = `payer_deleted` \| `consent_ended` \| `window_closed`, session FAILED, lock released. The user, if still a member, is told: "This bill was not paid. Please start again if you still want to pay it." |
 | `reconcile` fails or raises | Session stays in EXECUTION; admin alert |
 
 **Required tests** (simulator journal, injected clock). In each of the first six, no `POST /payment` is sent after the event: consent withdrawn after queueing; consent expired after queueing; payer deleted after queueing; task queued at 22 h 59 min and run at 23 h 01 min; the process stalled between steps 6 and 7 until `not_after`; the original request surfacing as SUCCESS between queueing and running (audited once). Then: consent provider unreachable, then back (one send, on the later run); a crash more than 60 seconds before the resubmission (it succeeds with a fresh `reverified_at`, where v1.3 failed with `MOD_CONSENT_STALE`); an admin-review `BILL_PAYMENT` task is never sent.
@@ -849,8 +850,11 @@ WHERE family_id = $2 AND task_type = 'BILL_PAYMENT' AND payload->>'resubmit' = '
 UPDATE supervisor_sessions SET no_send_decided_at = $now
 WHERE session_id = $1 AND family_id = $2 AND fsm_state = 'EXECUTION' AND idempotency_key = $key
   AND recovery_claim = $my_claim AND provider_seen_at IS NULL AND send_permit IS NULL             -- v1.7, §6.4.3
-  AND (send_until IS NULL OR send_until < $now - INTERVAL '30 minutes');      -- v1.6. 0 rows: refused, nothing is told to the module
+  AND $polled_at >= GREATEST(execution_started_at, send_until, send_ended_at) + INTERVAL '30 minutes';
+                                          -- v1.8. 0 rows: refused, nothing is told to the module
 ```
+
+`$polled_at` is the time **before** this worker sent the status request that answered NOT_FOUND, under this claim. An answer from a poll that started while a permit was live, or less than 30 minutes after the latest possible send, proves nothing and is refused here, however late the decision itself is taken (v1.8).
 
 Then `reconcile(outcome='not_executed')`, then the closing transaction. Both evidence and decision are written to the same locked row, so one of them is first:
 
@@ -876,16 +880,25 @@ A permit ends in one of two ways, and never because time has passed or because t
 | The process has ended, **confirmed** | The start wrapper (below) | The same |
 
 ```sql
--- the sender, for its own permit only; needs no recovery claim
-UPDATE supervisor_sessions SET send_permit = NULL, sender_instance = NULL
+-- the sender, for its own permit only; needs no recovery claim. $may_have_sent is false only when the Gateway refused
+-- at the last clock check; a response, a timeout, an error and "not sure" are all true
+UPDATE supervisor_sessions SET send_permit = NULL, sender_instance = NULL,
+  send_ended_at = CASE WHEN $may_have_sent THEN GREATEST(send_ended_at, $now) ELSE send_ended_at END          -- v1.8
 WHERE session_id = $1 AND family_id = $2 AND send_permit = $permit;
 
 -- the start wrapper, after the runtime has confirmed that this instance is gone. System job, all families
-UPDATE supervisor_sessions SET send_permit = NULL, sender_instance = NULL
+UPDATE supervisor_sessions SET send_permit = NULL, sender_instance = NULL,
+  send_ended_at = GREATEST(send_ended_at, $now)                                                               -- v1.8
 WHERE sender_instance = $ended_instance;
 ```
 
-**While a permit is outstanding:** status polls go on and their answers are stored. SUCCESS from BBPS closes the payment as always: the money has moved, and waiting would only delay the record. Everything else waits: no resubmission, no no-send decision, no override in either direction, and no close as FAILED, not even on BBPS's own FAILED. After a resubmission that answer may belong to the earlier request, and the second one could still leave. The session stays in EXECUTION and the biller stays locked. The wait normally lasts minutes.
+**The latest possible send (v1.8).** `send_until` is when a sender must stop starting, not when it stopped. A sender that passes its last check at 22 h 59 min, pauses for 90 seconds, sends, and loses the reply has sent after `send_until`; a longer pause can use up the whole 30-minute wait before the request even leaves. So the statement that ends a permit also stores `send_ended_at`, in the same UPDATE: after the socket is closed, or after the exit is confirmed. Nothing can have left later. It is deliberately late, never early, and it never moves back.
+
+- Every 30-minute wait counts from the later of `send_until` and `send_ended_at`, and needs a status poll that starts after it (§6.4.2).
+- `$now` is the database's clock in both statements and for `$polled_at`, so that the times can be compared.
+- The operating system can go on delivering what was already written after a socket is closed or a process is killed. The Gateway sets the socket's `TCP_USER_TIMEOUT` to 30 seconds, which bounds this well inside the 30 minutes.
+
+**While a permit is outstanding:** status polls go on and their answers are stored. SUCCESS from BBPS closes the payment as always: the money has moved, and waiting would only delay the record. Everything else waits: no resubmission, no no-send decision, no override in either direction, and no close as FAILED, not even on BBPS's own FAILED. After a resubmission that answer may belong to the earlier request, and the second one could still leave. The session stays in EXECUTION and the biller stays locked. The wait for the permit normally lasts minutes.
 
 **Confirmed termination.** The application runs under a small start wrapper that gives each process its `INSTANCE_ID`. When a process exits, and before it starts another, the wrapper asks the container runtime which instances still exist and runs the second statement for every one that does not. Not proof: a missed heartbeat, an expired Redis lock, a closed database connection, a timeout. A frozen process looks the same in all of them.
 
@@ -900,9 +913,9 @@ WHERE sender_instance = $ended_instance;
 | Before the last clock check, until after `send_until` | The Gateway refuses, sends nothing and ends the permit |
 | After the last clock check, for any length of time | The permit stays. Nothing is settled without BBPS until the process is killed or finishes. If it wakes and sends, it is the only request still outstanding, the biller is still locked, and BBPS's answer decides |
 
-**What is left.** One case needs three things together: a first request that did reach BBPS while its status still said NOT_FOUND; a resubmission frozen after its last clock check; and a runtime that fails to end that process for the more than one hour between `not_after` and the end of BBPS's window. If that sender then wakes, BBPS may take the old key for a new payment. No order of database writes can prevent it, because the write is no longer ours to stop; only ending the process does. That is why a permit survives the close of its session, why the liveness check looks at permits and not at sessions, and why an overdue permit is a critical alert even when the payment is already closed as paid.
+**What is left.** We assume that BBPS's status lookup shows a request within 30 minutes of its arrival; that figure is ours and has to be confirmed with BBPS before any real payment (v1.8). Apart from that, one case needs three things together: a first request that did reach BBPS while its status still said NOT_FOUND; a resubmission frozen after its last clock check; and a runtime that fails to end that process for the more than one hour between `not_after` and the end of BBPS's window. If that sender then wakes, BBPS may take the old key for a new payment. No order of database writes can prevent it, because the write is no longer ours to stop; only ending the process does. That is why a permit survives the close of its session, why the liveness check looks at permits and not at sessions, and why an overdue permit is a critical alert even when the payment is already closed as paid.
 
-**Required tests** (a barrier before the last clock check, a second one between it and the write): held at the second barrier, with an override to FAILED: 202, no reconcile, no closing row, biller locked, a payment under a new key gets FIN_009. Then (a) released: one `POST /payment`, closed on BBPS's answer, the contradicted override cancelled; (b) killed and confirmed: the override settles, zero `POST /payment`. The same hold across `not_after`: no resubmission, no "window closed" before the end is confirmed. Heartbeat and database connection lost while the process is only suspended: the permit stays. Killed without the wrapper's confirmation: the permit stays, alert. A stale sender ends only its own permit, not a newer one. BBPS says FAILED while a resubmission's permit is outstanding: not closed until the permit has ended. BBPS says SUCCESS then: closed at once, the permit stays and the liveness check still ends the process.
+**Required tests** (a barrier before the last clock check, a second one between it and the write): held at the second barrier, with an override to FAILED: 202, no reconcile, no closing row, biller locked, a payment under a new key gets FIN_009. Then (a) released: one `POST /payment`, closed on BBPS's answer, the contradicted override cancelled; (b) killed and confirmed: after 30 minutes and a fresh NOT_FOUND the override settles, zero `POST /payment`. The same hold across `not_after`: no resubmission, no "window closed" before the end is confirmed. Heartbeat and database connection lost while the process is only suspended: the permit stays. Killed without the wrapper's confirmation: the permit stays, alert. A stale sender ends only its own permit, not a newer one. BBPS says FAILED while a resubmission's permit is outstanding: not closed until the permit has ended. BBPS says SUCCESS then: closed at once, the permit stays and the liveness check still ends the process. **v1.8, the late send:** a resubmission passes its last check just before 23 h, is held for 90 seconds, sends, and its reply is lost; the lookup says NOT_FOUND for the next 29 minutes. At 23 h 31 min: no decision, no closing row, no release, FIN_009 for a second payment; the later SUCCESS closes it once. The same with the process killed right after the write and its exit confirmed, with a pause of 40 minutes, and with an admin's FAILED stored during the pause. A NOT_FOUND from a poll that started before the permit ended, used after the wait: refused. A sender refused at its last check does not move `send_ended_at`.
 
 ### 6.5 Healer Backoff Schedule
 
@@ -1176,6 +1189,10 @@ COMMIT;   -- every Healer worker has now lost its claim (§6.4.2). From here a r
 
 -- Steps 3 to 5 run at once in the request, and again from the queue (P1) until the task is closed.
 -- v1.7: and not while a send permit is outstanding (§6.4.3), unless BBPS itself says SUCCESS at Step 3.
+-- v1.8: FAILED frees the biller, so it also waits until 30 minutes after the latest possible send (§6.4.3), and Step 3
+--   then polls again. If that send was later than the admin's decision (send_ended_at > the task's created_at), the
+--   admin's evidence is older than the request: NOT_FOUND -> continue; PENDING -> task 'cancelled', the admin is shown the
+--   answer and decides again; unreachable -> next run. SUCCESS_CONFIRMATION waits for the permit only.
 -- v1.6: but not before $send_until + 60 s (§6.4.2). A worker may have been permitted to send a moment ago, and losing
 --   its claim does not stop a request that is about to leave. Until then the endpoint answers 202 "decision stored,
 --   being settled" and next_retry_at is set to that moment. Nobody can get a new permission after Step 2,
@@ -1183,7 +1200,7 @@ COMMIT;   -- every Healer worker has now lost its claim (§6.4.2). From here a r
 
 -- Step 3: ask BBPS once more, no lock held. A definite answer that contradicts the admin (SUCCESS against FAILED, or
 --   FAILED against SUCCESS) -> store it (provider_seen_at), task 'cancelled', nothing closed, show the admin the answer.
---   Same answer, PENDING, NOT_FOUND or unreachable -> continue: this is what the admin's judgement is for.
+--   Same answer, PENDING, NOT_FOUND or unreachable -> continue, except as said above (v1.8): this is what the admin's judgement is for.
 
 -- Step 4: settle the module: reconcile(idempotency_key, session_id, family_id, user_id, intent_code,
 --   outcome = 'executed' for SUCCESS_CONFIRMATION | 'failed' for FAILED, external_ref, occurred_at) (Module Registry §6.7).
