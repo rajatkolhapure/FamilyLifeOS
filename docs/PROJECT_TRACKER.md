@@ -8,14 +8,14 @@
 
 ## 📍 Current state
 
-_As of: 2026-09-17_
+_As of: 2026-12-30_
 
-- **Phase:** Roadmap Phase 0 (tooling and agent onboarding) is done in substance; Phase 1 (spec close-out) is under way. No application code yet.
-- **Agents:** Claude Code, Codex and Gemini are onboarded, each in its own worktree. Codex is out of credits until its reset; its queue is in `coordination/inbox/codex/`.
-- **Specs:** Financial Transaction Safety and the DPI runbook are frozen. Data Model v1.3, Module Registry v1.1 and the Consent Manager's one addition (§2.6) wait for Codex's round-2 review, then freeze. Work continues against the current text meanwhile (Decision Log).
-- **In review:** simulator spec, test strategy, the three module PRDs at v0.2 (with Data Model change 16, `v_guardians`), Gemini's cross-reference tool. See the project board for the live list.
-- **Build Gate:** blocked on the round-2 reviews and on scaffolding and CI (Codex). Checklist below.
-- **Waiting on the founder:** nothing blocking. Branch protection on `main` once CI exists; two switches under the project board's Workflows menu (auto-add, item closed → Done).
+- **Phase:** Roadmap Phase 1 (spec close-out). No application code yet.
+- **Agents:** Claude Code, Codex and Gemini are onboarded, each in its own worktree.
+- **Specs:** Codex's targeted re-review (2026-12-30) required further changes: 8 findings on the four core specs and 12 on the PRDs, the simulator spec and the test strategy. A second round the same day confirmed most of them and found 11 more, on overlapping recovery workers, the admin override and document identity. A third round found 4 on the payment recovery and 1 on the Vault, and three further rounds 4 more on payment recovery. All are answered: Data Model v1.9, Consent Manager v1.5, Module Registry v1.6 and Financial Transaction Safety v1.10 (WP-11), and a revision of each of the others on its own pull request. Codex approved all of them on 2026-12-30 and the four specs are frozen; the DPI runbook stays frozen.
+- **Approved, waiting for the founder's merge:** PRs #30, #22, #25, #32, #23, then #33 to #36, in that order. See the project board for the live list.
+- **Build Gate:** blocked on merging the specs, scaffolding and CI. Checklist below.
+- **Waiting on the founder:** branch protection on `main` once CI is merged (WP-03).
 
 ---
 
@@ -55,12 +55,28 @@ Decisions that shape scope and process. Add a row whenever one is made; agents m
 ---
 
 | 2026-09-17 | **One home per fact; living documents checked by script.** Document versions and states live only in each document's Status line, with `docs/INDEX.md` generated from them. The plan has two levels and no more: Roadmap (phases, gates, milestones) and Execution Plan (work packages). Live status is the GitHub issues, milestones and project board, not a file: `coordination/BOARD.md` is retired and the board is kept in step by `tools/board_sync.py`. The tracker keeps the current state, decisions, change log, register, open gaps, Build Gate and parking lot; its February 2026 sections moved verbatim to `docs/reference/Project_Tracker_Snapshot_2026-02.md`. `tools/docs_index.py --check`, `tools/living_docs_check.py` and (once merged) `tools/xref_check.py --strict` run on every pull request. | An audit found the tracker's status overview days out of date and the same facts hand-copied in up to nine places. Discipline failed within a day; a failing check does not. The Roadmap and Execution Plan stay Markdown because they hold reasoning, gates and definitions, which change rarely; GitHub's roadmap view needs dates, which this project does not use. |
+| 2026-09-21 | **Erase the person, keep an empty placeholder.** The nightly purge deletes a person's data and empties their `users` row in place (`purged_at`); the row is never deleted. Audit rows are never rewritten or cascaded. | Founder ruling on Codex #10 finding 5. "Purge after 24 hours" and "audit rows are append-only and point at the user" could not both hold. DM v1.4 §7.1, CM v1.4 §2.2. The threat model reviews the list of what is kept. |
+| 2026-09-21 | **Child protections follow a marker, not the role.** `users.is_child`: always true for `minor`, optional for `managed` (an infant has no login). Parental consent and the no-analytics rule key on it. | Founder ruling on Codex #10 finding 10. The proxy-consent rule had treated every managed profile as an adult. DM v1.4 §3.2, CM v1.4 §2.5–2.6. |
+| 2026-09-21 | **Date of birth is disclosed in the DigiLocker consent.** Read in memory to derive milestones, never stored or logged; the milestone is stored and treated as sensitive. Disclosure 2.0.0, material change. | Founder ruling on Codex #10 finding 17. Keeps the "Arjun turns 18" milestone; no real user has consented under the old wording. CM v1.4 §3.2. |
+| 2026-09-21 | **Admin copies of medication alerts cover dependants only.** For managed profiles and children, admins get copies by default (adjustable). An adult's alerts reach anyone else only if that adult turns sharing on. | Founder ruling on Codex PR #25 finding 5. A family preference must not give an admin another adult's health data. Health PRD v0.3 §4.6. |
+| 2026-09-21 | **The kernel owns both phases of a payment.** Phase 1 and Phase 2, the session and every `BILL_PAYMENT_*` audit row are the kernel's; the module owns its business row and ledger. New first-party purpose HEALTH_MEDICATION_REMINDERS. Per-family settings are typed module tables, no settings service. | Codex round-2 recommendations accepted by Claude Code within the existing rulings (no safety gate becomes a setting). FTS v1.3 §4.6, MR v1.2 §6.4–6.7, CM v1.4 §3.2, DM v1.4 §9.3. |
+| 2026-12-30 | **A bill payment that BBPS keeps reporting as pending stays open.** At 4 hours the admin is alerted; the biller stays locked until BBPS gives a definite answer or an admin closes the payment. It is no longer marked failed by elapsed time. | Founder ruling on register item 28. BBPS can complete a payment late, so freeing the biller risked paying the same bill twice. Accepted costs: the biller is blocked meanwhile, and the erasure of a payer who has deleted their account waits for the payment to close. FTS v1.4 §7.4. |
+
 ---
 
 ## 📁 Consolidation and Change Log
 
 | Date | Change |
 |---|---|
+| 2026-12-30 | Specs frozen (#11, PR #30): Data Model v1.9, Consent Manager v1.5, Module Registry v1.6, FTS v1.10, after Codex's approval on #9, #10 and PR #30. No content change. |
+| 2026-12-30 | WP-11 (#11), eighth revision: Codex's follow-up on the test strategy, accepted. FTS v1.10: one injectable clock for every time a payment decision compares, and the admin's decision time is stored instead of read from `created_at` (register item 34). |
+| 2026-12-30 | WP-11 (#11), seventh revision: Codex's follow-up, 1 finding, accepted. FTS v1.9: the wait before "never sent" is one end-to-end bound, valid for the simulator only; for a real provider it is unset until established, and NOT_FOUND then closes nothing. |
+| 2026-12-30 | WP-11 (#11), sixth revision: Codex's follow-up, 1 finding, accepted. Data Model v1.9, FTS v1.8: the wait before "never sent" counts from the latest moment a request can have left, and needs a poll started after it; an admin's FAILED waits too. |
+| 2026-12-30 | WP-11 (#11), fifth revision: Codex's follow-up, 2 findings, both accepted. Data Model v1.8, Module Registry v1.6, FTS v1.7: positive BBPS evidence survives the loss of a claim; one send permit per payment, ended only by the sender or by its confirmed termination. |
+| 2026-12-30 | WP-11 (#11), fourth revision: Codex's re-review, 4 findings, all accepted. Data Model v1.7, Module Registry v1.5, FTS v1.6: a stored end for every permitted send, takeover of a task whose worker died, the closing re-check reads what it uses, claim release and override SQL written out. |
+| 2026-12-30 | WP-11 (#11), third revision: Codex's confirmation review, 5 findings, all accepted. Data Model v1.6, Module Registry v1.4, FTS v1.5: recovery claim and no-send decision, BBPS answers stored with the task they cause, all of a session's tasks locked in one order, the fence fits the real ledger, the admin override settles the module and survives a restart. Register items 29 to 32 added. |
+| 2026-12-30 | WP-11 (#11), second revision: Codex's targeted re-review of PR #30, 8 findings, all accepted. Data Model v1.5, Consent Manager v1.5, Module Registry v1.3, FTS v1.4: resubmission gate, ledger fence, one closing transaction with one lock order, a clock that polling cannot move, chain verification against the head, audit ownership that installs without a superuser, a purge that keeps consent evidence. Also from the PRD reviews: `authorize_content` hook, recovery with an unseen key. AGENTS.md invariants 13, 16, 17, 19, 22, 24 updated. Register item 28 added and, after the founder's ruling the same day, resolved. |
+| 2026-09-21 | WP-11 (#11): Codex's round-2 verdicts on #9 and #10 applied as one change-controlled revision: Data Model v1.4, Consent Manager v1.4, Module Registry v1.2, FTS v1.3 (FTS was frozen; §4, §5.3, §6, §11.3 edited under change control). AGENTS.md invariants 7, 12, 13, 17, 19, 22, 23, 35 updated. Data Model "change 16" (`v_guardians`) moved out of PR #22 into this revision. Register items 19–27 added. |
 | 2026-09-17 | `Tech_Spec_Simulator_Architecture.md` drafted at v0.1 (WP-12): four WireMock simulators, scenario contract table for stub generation, BBPS state machine for crash scenarios A–D and the Healer, chaos driver, contract tests, simulated-versus-real table. Six open issues, one of which (payment request carries a VPA and account number versus invariant 9) is a candidate register item for the threat model. Claude Code now has its own worktree (`D:\FamilyLifeOS-claude`) for branch work. |
 | 2026-09-17 | Living-documents restructure (#27): tracker reduced from about 1,000 lines to about 250 with a "Current state" block; February 2026 sections moved to a snapshot file; `coordination/BOARD.md` retired; version and status columns removed from AGENTS.md and README in favour of the generated `docs/INDEX.md`; AGENTS.md §7 and §8 reduced to rules and pointers; Roadmap v0.3 and Execution Plan v0.4 stop recording status; Module Registry given a standard Status line; new tools `docs_index.py`, `living_docs_check.py`, `board_sync.py`; workflow `docs-checks`. The first run of the new check found a leftover week number in the Execution Plan, now removed. |
 | 2026-09-16 | Repository consolidated. Every `.docx`, duplicate `.md`/`.txt` export, superseded spec version and AI review note moved to `archive/originals/`. Canonical documents converted to Markdown under `docs/` (`strategy/`, `specs/`, `runbooks/`, `reference/`, `templates/`); spec content unchanged, formatting only. `AGENTS.md` (shared agent instructions), `CLAUDE.md` (pointer) and `README.md` added. This tracker carried forward from `FAMILYLIFEOS_PROJECT_TRACKER_UPDATED.md` with: Module Registry draft acknowledged, missing documents listed, Cross-Document Inconsistency Register added, repo-based maintenance steps, stale-timeline warning. |
@@ -118,8 +134,24 @@ Found during the 2026-09-16 consolidation by reading every document end to end; 
 | 16 | *(found 2026-09-17)* `requires_consent_providers` listed bbps and bhashini | No such consent handles exist; PAY_BILL could never pass the gate | MR v1.1 narrowed the enum to aa, abha, digilocker, ondc; DM v1.3 added 'ONDC' to consent_handles.provider so ONDC_ADDRESS_SHARE can be gated. | ✅ Resolved 2026-09-17 |
 | 17 | *(found 2026-09-17)* `MOD_EXECUTION_UNCONFIRMED` sent sessions to FAILED | Healer sweeps only EXECUTION; unconfirmed payments would vanish from recovery | MR v1.1 §9: session stays in EXECUTION with the lock held; Healer resolves. | ✅ Resolved 2026-09-17 |
 | 18 | *(found 2026-09-17)* `core.fn_append_audit` undefined and would have moved hashing into the DB | Contradicted DM §3.6 (app-computed, canonical JSON) | DM v1.3 §3.18 two-function protocol; MR v1.1 §7.2 grants both. | ✅ Resolved 2026-09-17 |
+| 19 | *(found 2026-09-21, Codex PR #20 f3)* What CONSENT_REVERIFY detects | CM §5.2 polls the provider only when `revalidation_required` is set; the simulator spec claimed the gate catches any external revocation | CM v1.4 §5.2 states the limit; the simulator spec and test strategy test the flag path and the provider-error path separately and claim no more | ✅ Resolved 2026-09-21 (documented limit, no behaviour change) |
+| 20 | *(Codex #9 f1)* Who writes Phase 2 | MR v1.1 had the module write the payment audit row; FTS §4.3 needs audit and session in one transaction | Kernel owns Phase 1 and Phase 2; FTS v1.3 §4.6, MR v1.2 §6.7 | ✅ Resolved 2026-09-21 |
+| 21 | *(Codex #10 f5)* Purge versus append-only audit | DM §7.1 hard-deleted users; `audit_log.user_id` and four other columns reference them | Founder ruling: empty the row in place. DM v1.4 §7.1, CM v1.4 §2.2 | ✅ Resolved 2026-09-21 |
+| 22 | *(Codex #10 f6)* Deletion aborted EXECUTION sessions | DM §4.3 and CM §2.2 aborted them; DM §7.4, FTS and AGENTS invariant 19 forbid it | DM v1.4 §4.3, CM v1.4 §2.2: never abort EXECUTION; purge waits for the Healer | ✅ Resolved 2026-09-21 |
+| 23 | *(Codex #10 f10)* "Managed means adult" | CM v1.3 §2.6 versus DM §3.2 (infants are managed) | Founder ruling: `users.is_child`. DM v1.4 §3.2, CM v1.4 §2.5–2.6 | ✅ Resolved 2026-09-21 |
+| 24 | *(Codex #10 f11–f12)* State and intent names that are not stored values | MR `BLOCKED`, CM `CONSENT_REVERIFY_FAILED`, FTS override exit state, FTS `BILL_PAYMENT` intent and biller path | DM v1.4 §3.7 mapping table and `resource_key`; FTS v1.3 §5.3, §11.3 | ✅ Resolved 2026-09-21 |
+| 25 | *(found 2026-09-21)* FTS §4.5 crash scenario B versus §6.4 | The crash table said NOT_FOUND → FAILED; §6.4's hard rule says resubmit with the original key within 24 h | FTS v1.3 §4.5 follows §6.4 | ✅ Resolved 2026-09-21 |
+| 26 | *(found 2026-09-21)* Free text in an audit payload | FTS §11.3 writes the admin's typed `reason` into `ADMIN_SESSION_OVERRIDE` details; DM §6 allows no free text (a reason can name a person) | Not resolved in WP-11: needs a decision on where the reason lives (a kernel table with its own retention, or a fixed reason list). Goes to `Tech_Spec_Audit_Log_Implementation.md` and the threat model | ⏳ Open |
+| 27 | *(found 2026-09-21)* CM §4.1 still prints the v1.3 `consent_records` DDL | DM v1.4 §3.12 is the only DDL source and has three more columns and a composite FK | CM v1.4 §4.1 carries a warning; the copy is removed at the next full CM revision (v1.5 was a targeted one) | ⏳ Open (low) |
+| 28 | *(found 2026-12-30)* FTS §6.4 and §7 versus invariant 19 ("unknown is not failed") | §6.4 moves a session to FAILED when BBPS has said PENDING for more than 4 hours. BBPS may still complete that payment later, and once the session is FAILED the stale-lock rule frees the biller, so the bill can be paid twice | Founder ruling 2026-12-30: keep the session in EXECUTION with the lock held, alert the admin at 4 hours, and let only a definite BBPS answer or an admin override close it. FTS v1.4 §6.4, §7.4, §9.3, §11; DM v1.5 §3.7 `provider_seen_at`; AGENTS invariant 19 | ✅ Resolved |
+| 29 | *(Codex, PR #30 confirmation f3; PR #25 f1)* The fence versus the module's ledger table | MR v1.3 §6.4 inserted a row without `user_id` and `intent_code`, which Finance PRD §4.5 requires, so it always failed | MR v1.4 §6.4, §6.7: both come from the session row | ✅ Resolved 2026-12-30 |
+| 30 | *(Codex, PR #30 confirmation f5; PR #25 f2)* The admin override versus "module first, kernel second" | FTS §11.3 closed the kernel's rows and released the lock inside the transaction; the module's ledger and reservation stayed open. §4.7 releases after COMMIT | FTS v1.5 §11.3 stores the decision, settles the module, then uses §4.7; release after COMMIT everywhere | ✅ Resolved 2026-12-30 |
+| 31 | *(Codex, PR #30 confirmation f1, f2, f4)* A session's recovery had no single owner | Two workers could act on different BBPS answers; a SUCCESS answer was not stored with its task; tasks were locked in two orders | FTS v1.5 §4.7, §6.3, §6.4, §6.4.2; DM v1.6 §3.7, §3.18 | ✅ Resolved 2026-12-30 |
+| 32 | *(found 2026-12-30)* A module that has recorded the wrong final outcome | MR §6.4 rule 2 never overwrites a `final` row. If BBPS contradicts it later, nothing may close the session as paid, and the biller stays locked | Needs a correction procedure (who may do it, how the reservation returns). It needs two failures in a row, so it does not block the freeze; decide with the Healer's runbook (WP-24) | ⏳ Open (low) |
+| 33 | *(Codex, PR #30 re-review of FTS v1.5)* The recovery claim versus the dispatch it permits | A claim could expire, or an admin replace it, while its request had not left yet; a task in `processing` was never picked up again after a crash | FTS v1.10 §4.7, §6.4.1–6.4.3, §11.3; DM v1.9 §3.7; MR v1.6 §6.2 | ✅ Resolved 2026-12-30 |
+| 34 | *(Codex, PR #23 follow-up)* Which clock payment decisions use | Test strategy §4.1: every business cutoff comes from `Clock`, and `created_at` is never read by a decision. FTS v1.9 §6.4.3 and §11.3 took times from the database and compared a task's `created_at`, which a test clock cannot move | FTS v1.10 §6.4.3: one source, `Clock.db_now()`, database-backed in production and the test clock in tests; the override stores `decided_at`. Test strategy v0.9 §4.1, §5.1 | ✅ Resolved 2026-12-30 |
 
-Open follow-ups: (a) Codex review round 2 of DM v1.3 and MR v1.1, then re-freeze; (b) item 15's per-user case, decided in the Finance module PRD review.
+Open follow-ups: (a) items 26, 27 and 32; (b) item 15's per-user case, decided in the Finance module PRD review.
 
 ---
 
@@ -171,14 +203,14 @@ Resolved gaps from the February list (zombie recovery, family graph schema, cons
 *Defined by Reviewer 1 (CTO-mode review, Feb 2026). These are the specific crash scenarios that must pass before any new feature docs are written. This gate converts "architecturally coherent" to "actually ships."*
 
 **Pre-conditions (P0 docs that must exist first):**
-- [x] Data_Model_Schema v1.3 written (2026-09-17) — Codex review round 2 pending, then re-freeze
-- [x] Tech_Spec_Financial_Transaction_Safety v1.2 — FROZEN
-- [x] Tech_Spec_Consent_Manager v1.3 — v1.2 FROZEN text plus §2.6 (proxy consent); Codex round 2 pending
+- [x] Data_Model_Schema v1.9 — FROZEN
+- [x] Tech_Spec_Financial_Transaction_Safety v1.10 — FROZEN
+- [x] Tech_Spec_Consent_Manager v1.5 — FROZEN
 - [x] Runbook_DPI_Rate_Limits v1.2 — FROZEN
-- [x] Tech_Spec_Module_Registry v1.1 — review round 1 applied; Codex round 2 pending, then freeze
+- [x] Tech_Spec_Module_Registry v1.6 — FROZEN
 - [x] Inconsistency Register items 1–3 resolved in Data Model v1.3 (2026-09-17)
 - [x] PRD Core v2.2, Supervisor FSM v2.1 and NFR v2.2 in the repository and aligned
-- [ ] Codex review round 2 complete; both documents frozen
+- [x] Codex review complete; the four core specs frozen (2026-12-30)
 - [ ] Tooling on the founder's machine (WSL 2, Docker Desktop; Codex desktop app and Antigravity opened on the repository)
 
 **Infrastructure to build (Docker Compose — no more, no less):**
