@@ -16,6 +16,7 @@
   {"cited_version": "1.3", "raw_text": "\u00a76.4, \u00a76.7", "source_file": "AGENTS.md", "status": "VERSION_STALE", "target_doc": "docs/specs/Tech_Spec_Module_Registry.md", "target_section": "6.4, \u00a76.7"},
   {"cited_version": null, "raw_text": "Runbook_Demo_Deployment", "source_file": "docs/Execution_Plan.md", "status": "UNKNOWN_DOC", "target_doc": "Runbook_Demo_Deployment", "target_section": null},
   {"cited_version": null, "raw_text": "Testing_Strategy", "source_file": "docs/Execution_Plan.md", "status": "UNKNOWN_DOC", "target_doc": "Testing_Strategy", "target_section": null},
+  {"cited_version": null, "raw_text": "\u00a74.1", "source_file": "docs/PROJECT_TRACKER.md", "status": "DANGLING_SECTION", "target_doc": "docs/PROJECT_TRACKER.md", "target_section": "4.1"},
   {"cited_version": null, "raw_text": "\u00a74.7", "source_file": "docs/PROJECT_TRACKER.md", "status": "DANGLING_SECTION", "target_doc": "docs/PROJECT_TRACKER.md", "target_section": "4.7"},
   {"cited_version": null, "raw_text": "\u00a76.4", "source_file": "docs/PROJECT_TRACKER.md", "status": "DANGLING_SECTION", "target_doc": "docs/PROJECT_TRACKER.md", "target_section": "6.4"},
   {"cited_version": null, "raw_text": "Marketing_GTM_Strategy", "source_file": "docs/PROJECT_TRACKER.md", "status": "UNKNOWN_DOC", "target_doc": "Marketing_GTM_Strategy", "target_section": null},
