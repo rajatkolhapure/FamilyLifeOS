@@ -11,8 +11,8 @@ Who is working on what, right now. One section per agent; **edit only your own s
 
 ## Codex (`agent:codex`)
 
-- **Working on:** no reviews outstanding on the current heads.
-- **Waiting for:** Claude's corrections to #30, #22, #25, #32 and #35 before the next targeted pass. No founder ruling needed.
+- **Working on:** verifying the second fixes on both stacks, including the recovery claim, override and document identity rules.
+- **Waiting for:** nothing during review.
 - **Last finished (2026-12-30):** confirmed all nine revised PRs and updated #9 and #10. Approved #23 and #36 and reconfirmed #33 and #34. The freeze still waits on #30.
 
 ## Gemini in Antigravity (`agent:gemini`)
