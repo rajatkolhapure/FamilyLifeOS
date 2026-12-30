@@ -2,9 +2,9 @@
 
 _DPDP-native consent framework, purpose registry, CONSENT_REVERIFY, DPI adapters, expiry watchdog, revocation, webhook security_
 
-> **Status:** v1.4 — REVISION IN REVIEW (Codex round-2 findings applied to §2.2, §2.5, §2.6, §3.2, §4.2–4.4, §5.2, §7.2; awaiting Codex's targeted re-review; the rest is the frozen v1.2 text) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-09-21
+> **Status:** v1.5 — REVISION IN REVIEW (v1.4 applied Codex's round-2 findings; v1.5 applies the targeted re-review to §2.2, §4.3, §5.2 and §8; the rest is the frozen v1.2 text) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
 > **Canonical copy.** Converted to Markdown on 2026-09-16 from `Tech_Spec_Consent_Manager_v1.1.docx` (original kept in `archive/originals/`). Content is unchanged; only formatting was converted. Superseded versions in the archive: `Tech_Spec_Consent_Manager_v1.0.docx`.
-> **Cited elsewhere as:** Consent Manager v1.4, Tech_Spec_Consent_Manager v1.1, Consent_Manager v1.1, CM §n.
+> **Cited elsewhere as:** Consent Manager v1.5, Tech_Spec_Consent_Manager v1.1, Consent_Manager v1.1, CM §n.
 
 ### Document Governance
 
@@ -15,6 +15,7 @@ _DPDP-native consent framework, purpose registry, CONSENT_REVERIFY, DPI adapters
 | v1.2 | 2026-09-17 | Alignment release, no behavioural change: (1) `session_status` → `fsm_state` (Data Model v1.3 §3.7); (2) role values written lowercase as stored (`minor`, `admin`, `member`) and the minor check reads `users.role`, not `family_relationships.role` (Inconsistency Register item 3); (3) `offline_task_queue.status = 'cancelled'` is now a valid value (Data Model v1.3 §3.9; item 10); (4) `consent_handles.provider` now includes 'ONDC' so ONDC_ADDRESS_SHARE can carry a handle as the enforce_dpi_handle trigger requires; (5) the `consent_records` and `consent_ui_disclosures` DDL, the trigger, and the audit action codes of §4.4 are now also in Data Model v1.3 (§3.12–3.13, §6); the Data Model is the DDL source and this document remains the behavioural authority. Note the expiry index is named `idx_consent_records_expiry` there. | Shantanu Chaudhary (with Claude Code) |
 | v1.3 | 2026-09-17 | One addition by founder ruling (Health PRD OI-2): §2.6 Proxy Consent for Managed Profiles. New nullable column `consent_records.proxy_consent_user_id` (§4.1), its index, the insert-time rule, and the audit action `PROXY_CONSENT_GRANTED` (§4.4). No change to any existing behaviour; minors still use `parental_consent_user_id`. Goes to Codex review round 2 together with Data Model v1.3, then re-freezes. | Shantanu Chaudhary (with Claude Code) |
 | v1.4 | 2026-09-21 | Codex review round 2 (issue #10 findings 5–10, 14, 15, 17; PR #25 findings 4 and 6; PR #20 finding 3) and founder rulings of 2026-09-21. (1) §2.2: deletion never aborts an EXECUTION session, and the purge empties the `users` row in place instead of deleting it (Data Model v1.4 §7.1). (2) §2.5: child protections follow `users.is_child`, not the role, so a managed infant keeps them. (3) §2.6 rewritten: availability predicate for the primary proxy; the rule is checked at insert, at pending→active and at renewal, under the family lock; actor and subject are separate throughout; ordinary replacement of a proxy versus deletion of the granting proxy; re-confirmation state `proxy_reconfirm_required` with its own clearing event `PROXY_CONSENT_RECONFIRMED`. (4) §3.2: DIGILOCKER_DOCUMENT discloses the transient use of date of birth and the stored milestone (material change, disclosure 2.0.0); new first-party purpose HEALTH_MEDICATION_REMINDERS. (5) §4.2–4.4: grant writes `proxy_consent_user_id` and both audit rows through the audit protocol; withdrawal authorises the actor against the subject; disclosure row must exist before the grant. (6) §5.2: Check 0 (live subject) and Check 1b (proxy re-confirmation); the limit of flag-driven polling stated. (7) §7.2: notices for a dependent go to the current primary proxy or the guardians. | Shantanu Chaudhary (with Claude Code; review by Codex) |
+| v1.5 | 2026-12-30 | Codex's targeted re-review of PR #30 (findings 1 and 8). (1) §2.2: the purge erases `consent_handles` rows in place instead of deleting them, which the foreign key and the handle trigger made impossible, and empties `granted_scope` only on records whose subject is the purged user. (2) §2.2, §4.3: a provider revocation that fails becomes a `CONSENT_REVOKE` queue task with a 48-hour end, so "the Healer will retry" has a task behind it. (3) §5.2: the gate also runs before a payment is sent a second time (FTS v1.4 §6.4.1), and Check 2 refuses a handle that is not active, expired or erased; until now it looked only at the re-validation flag. (4) §8.2–8.3: what a withdrawal does to a payment in EXECUTION that the provider never received. | Shantanu Chaudhary (with Claude Code; review by Codex) |
 
 > ✅ STATUS: HARDENED v1.1 — Architecture Frozen
 > This document is the authoritative specification for all consent infrastructure in FamilyLifeOS.
@@ -173,7 +174,11 @@ T+0:  User submits deletion request (requires biometric confirmation)
          POST revocation to each provider's API
          (DO NOT wait for 24h window — DPI revocation is immediate)
          IF DPI revocation fails: log warning, proceed. User's right to delete cannot
-         be blocked by external API failure. Healer will retry DPI revocation.
+         be blocked by external API failure. Healer will retry DPI revocation:
+         v1.5: INSERT offline_task_queue (task_type='CONSENT_REVOKE',
+               payload={"consent_handle_id": <our UUID, never the provider's id>}).
+               Retried with backoff for at most 48 hours, then 'failed' + admin alert.
+               This task is exempt from the cancellation of §8.2 Step 4.
 
 T+0 to T+24h: Soft-delete window
       → User can cancel deletion within this window (Admin-only action)
@@ -183,11 +188,16 @@ T+0 to T+24h: Soft-delete window
 
 T+24h: Nightly purge job (01:00 IST)
       → v1.4 (founder ruling 2026-09-21): ERASE THE PERSON, KEEP AN EMPTY PLACEHOLDER.
-        Data Model v1.4 §7.1 is the procedure: skip the user tonight if a session is still in
+        Data Model v1.5 §7.1 is the procedure: skip the user tonight if a session is still in
         EXECUTION; delete the personal child rows by name (devices, relationships, proxy
-        assignments, consent handles, module data); empty the users row in place
+        assignments, module data); empty the users row in place
         (name 'Deleted user', phone/email NULL, purged_at set); keep audit_log rows and
-        consent_records rows as evidence (granted_scope reset to '{}').
+        consent_records rows as evidence.
+        v1.5: granted_scope is reset to '{}' only where this user is the SUBJECT. A record
+        they granted for a dependant keeps its scope (§2.6.4). consent_handles rows are
+        erased in place (provider's id replaced, data_scope '{}', erased_at set), because
+        consent_records still references them; a handle with a CONSENT_REVOKE task still
+        open is erased on the first night after that task ends.
       → Write audit_log: DATA_DELETION_COMPLETED (actor SYSTEM_ACTOR_UUID) in the same transaction
       → If user was sole Admin: family is dissolved, all members notified
 ```
@@ -217,7 +227,7 @@ Under DPDP Act 2023, users must be informed of a data breach 'without undue dela
 
 > ⚖ DPDP ACT 2023: Processing of personal data of a child (under 18) requires verifiable parental consent. The Data Fiduciary must not undertake processing that is detrimental to the child or involves tracking, behavioural monitoring, or targeted advertising.
 
-In FamilyLifeOS a **child** is any user with `users.is_child = TRUE` (Data Model v1.4 §3.2): every `minor`, and any `managed` profile marked as a child (an infant has no login, so it cannot hold the minor role). v1.4 moved every rule in this section from the role to that marker (founder ruling 2026-09-21); where the text below says Minor, read child. Children require specific handling:
+In FamilyLifeOS a **child** is any user with `users.is_child = TRUE` (Data Model v1.5 §3.2): every `minor`, and any `managed` profile marked as a child (an infant has no login, so it cannot hold the minor role). v1.4 moved every rule in this section from the role to that marker (founder ruling 2026-09-21); where the text below says Minor, read child. Children require specific handling:
 - Any consent_record for a Minor must have parental_consent_user_id set to a verified Adult or Admin in the same family. The system cannot grant consent on behalf of a Minor without this field populated.
 - The Minor's RBAC already restricts access to Vault and Wealth pillars (PRD v2.1). The consent framework adds: no consent for analytics, no consent for behavioural data collection, no consent for any DPI that would create a financial or health record in the Minor's name without explicit Admin approval.
 - When a Minor turns 18: the Supervisor detects this via birth certificate data in the Vault (Scenario 5 in PRD v2.1). The Admin is prompted to confirm role upgrade. Upon confirmation, existing consents granted by the parent are migrated to the user's own consent record. The user receives a notification explaining what data exists and that they can revoke any consent.
@@ -288,7 +298,7 @@ primary_proxy_is_available(subject):
                    AND pa.family_id = subject.family_id AND p.deleted_at IS NULL)
 ```
 
-A failed check at moment 2 leaves the record `pending`, revokes the just-issued external handle (§4.3 Step 3 path), and tells the current primary proxy that a consent request is waiting for them. The grant writes `CONSENT_GRANTED` and `PROXY_CONSENT_GRANTED` through the audit protocol (Data Model v1.4 §3.18) in the same transaction as the record; both rows carry `user_id` = the actor and `details.subject_user_id` = the subject.
+A failed check at moment 2 leaves the record `pending`, revokes the just-issued external handle (§4.3 Step 3 path), and tells the current primary proxy that a consent request is waiting for them. The grant writes `CONSENT_GRANTED` and `PROXY_CONSENT_GRANTED` through the audit protocol (Data Model v1.5 §3.18) in the same transaction as the record; both rows carry `user_id` = the actor and `details.subject_user_id` = the subject.
 
 #### 2.6.3 The primary proxy is replaced (ordinary hand-over)
 
@@ -304,7 +314,7 @@ Different event, different rule, because the person who vouched for the consent 
 - Who clears it: the subject's **current primary proxy** only (or the secondary under the §2.6.1 unavailability rule), by viewing the same disclosure the record points at and confirming with biometric or PIN. The transaction runs `check_proxy_grant` (moment 4), sets `proxy_reconfirm_required = FALSE`, `proxy_reconfirmed_by`, `proxy_reconfirmed_at`, and appends `PROXY_CONSENT_RECONFIRMED`. `proxy_consent_user_id` keeps naming the original grantor: history is not rewritten. The Supervisor, the Healer, an admin who is not the proxy, and a provider status call can never clear it.
 - The new primary may instead withdraw (§4.3). Doing nothing is allowed: the record simply expires on its date.
 - If the managed profile has no available proxy at all, the admins are alerted (Data Model §4.3, "without a caregiver"); assigning a proxy is the only way forward.
-- The deleted proxy's `users` row is emptied, not removed (Data Model v1.4 §7.1), so `proxy_consent_user_id` stays a valid reference and the purge is not blocked by it.
+- The deleted proxy's `users` row is emptied, not removed (Data Model v1.5 §7.1), so `proxy_consent_user_id` stays a valid reference and the purge is not blocked by it.
 
 #### 2.6.5 Withdrawal and renewal
 
@@ -338,7 +348,7 @@ Every consent_record written to the database must reference a valid purpose_code
 | PRODUCT_ANALYTICS | Collect anonymised usage data to improve the product | Feature usage counts, error rates — no PII, no family identifiers | 1 year rolling | None | No | No |
 
 > ℹ v1.4 notes on the two rows changed above.
-> **DIGILOCKER_DOCUMENT** (founder ruling 2026-09-21): adding date of birth is a new data type, so the disclosure goes to a new MAJOR version (2.0.0) with `is_material_change = TRUE` and a `material_change_reason` (§4.6). Anyone who consented under 1.x is asked again before any milestone is derived from their documents; until they do, their documents stay linked and no milestone is computed for them. No real user has consented yet, so in practice V001 seeds 2.0.0 as the first disclosure for this purpose. A milestone date can be turned back into a birth date, so the Vault treats `milestone_at` as sensitive derived data: shown only to people who may see the document, never written to audit details (Data Model v1.4 §6.1).
+> **DIGILOCKER_DOCUMENT** (founder ruling 2026-09-21): adding date of birth is a new data type, so the disclosure goes to a new MAJOR version (2.0.0) with `is_material_change = TRUE` and a `material_change_reason` (§4.6). Anyone who consented under 1.x is asked again before any milestone is derived from their documents; until they do, their documents stay linked and no milestone is computed for them. No real user has consented yet, so in practice V001 seeds 2.0.0 as the first disclosure for this purpose. A milestone date can be turned back into a birth date, so the Vault treats `milestone_at` as sensitive derived data: shown only to people who may see the document, never written to audit details (Data Model v1.5 §6.1).
 > **HEALTH_MEDICATION_REMINDERS**: AGENTS invariant 8 says no processing without an active consent record for a registered purpose. Before v1.4 reminders ran under ABHA_PRESCRIPTION alone, which left two gaps: a schedule typed in by hand had no purpose at all, and a schedule taken from a prescription lost its authorisation the day the ABHA consent expired, although nothing was being fetched any more. The reminder purpose is separate, first-party (no DPI handle, so `enforce_dpi_handle` does not apply), granted once per subject when the first schedule is created (by the subject, or by the proxy under §2.6, or with parental consent under §2.5). Expiry or withdrawal of ABHA_PRESCRIPTION stops **fetching**; reminders continue under this purpose. Withdrawal of this purpose stops reminders and the admins are told that it did (never silently). It is not an "essential" purpose: a family can use Health without it.
 
 ### 3.3 Jurisdiction-Specific Overrides (v1: DPDP only)
@@ -375,7 +385,7 @@ purpose_registry_overrides:
 
 ### 4.1 consent_records Table (DDL also in Data Model v1.3 §3.12)
 
-> ⚠ v1.4: **the DDL printed below is the v1.3 text and is no longer complete.** Data Model v1.4 §3.12 is the only DDL source and adds `proxy_reconfirm_required`, `proxy_reconfirmed_by`, `proxy_reconfirmed_at`, the index `idx_consent_proxy_reconfirm` and the composite foreign key `(purpose_code, consent_ui_version)` → `consent_ui_disclosures`. The copy stays here only so that the v1.1 review history still reads; do not author a migration from it.
+> ⚠ v1.4: **the DDL printed below is the v1.3 text and is no longer complete.** Data Model v1.5 §3.12 is the only DDL source and adds `proxy_reconfirm_required`, `proxy_reconfirmed_by`, `proxy_reconfirmed_at`, the index `idx_consent_proxy_reconfirm` and the composite foreign key `(purpose_code, consent_ui_version)` → `consent_ui_disclosures`. The copy stays here only so that the v1.1 review history still reads; do not author a migration from it.
 > ℹ v1.2: this DDL was folded into Data Model v1.3 §3.12 on 2026-09-17, which is now the single DDL source (the expiry index is named `idx_consent_records_expiry` there to avoid clashing with consent_handles' `idx_consent_expiry`). This section is retained for the rationale and the trigger's sync rule.
 
 This table is a backward-compatible addition to the frozen Data Model. It does not modify any existing table. All existing queries in Data_Model_Schema v1.2.1 §5 remain valid.
@@ -609,7 +619,8 @@ Step 2: User confirms (biometric required for DPI consents)
 Step 3: If DPI consent: REVOKE external handle first
   AA: POST /Consent/revoke to Sahamati (consent_handle.external_consent_id)
   ABHA: POST /consent/revoke to ABDM
-  Wait for acknowledgement. If DPI revocation fails: log warning, proceed anyway.
+  Wait for acknowledgement. If DPI revocation fails: log warning, proceed anyway,
+  and queue a CONSENT_REVOKE task (v1.5, see §2.2) in the transaction of Step 4.
   (User's right to withdraw cannot be blocked by DPI API failure)
 
 Step 4: UPDATE consent_records (atomic transaction with audit_log)
@@ -636,7 +647,7 @@ Step 4: UPDATE consent_records (atomic transaction with audit_log)
 Step 5: PROPAGATE revocation (see §8 — Revocation Propagation)
   Purge any cached data associated with this consent
   Notify affected features that access is no longer permitted
-  If Healer has pending tasks using this consent: cancel them
+  If Healer has pending tasks using this consent: cancel them (except CONSENT_REVOKE, §8.2 Step 4)
 ```
 
 ### 4.4 Consent Audit Trail
@@ -773,6 +784,8 @@ CONSENT_REVERIFY is not only for financial flows. Any flow that reaches an EXECU
 
 ```sql
 CONSENT_REVERIFY GATE — executes immediately before Phase 1 two-phase commit
+                        v1.5: and again before the Healer sends a payment a second time (FTS v1.4 §6.4.1).
+                        Same checks, same purpose, same subject, a fresh read and a fresh reverified_at.
 
 Inputs:
   - session.user_id          the ACTOR
@@ -795,9 +808,11 @@ Check 1b (v1.4): proxy re-confirmation (§2.6.4)
   IF record.proxy_reconfirm_required: FAIL → CONSENT_009 (waiting for the new primary proxy)
   # Cleared only by PROXY_CONSENT_RECONFIRMED. Nothing in this gate clears it.
 
-Check 2: revalidation_required flag
+Check 2: the handle itself, then the revalidation_required flag
   IF record.consent_handle_id IS NOT NULL:
     handle = SELECT * FROM consent_handles WHERE consent_id=record.consent_handle_id
+    IF handle.status != 'active' OR handle.expires_at <= NOW() OR handle.erased_at IS NOT NULL:   # v1.5
+      FAIL → CONSENT_007   # the record can lag behind its handle; the stricter of the two decides
     IF handle.revalidation_required == TRUE:
       # External revocation signalled via webhook — must live-validate with DPI
       live_status = GET_DPI_CONSENT_STATUS(handle.external_consent_id, handle.provider)
@@ -1175,7 +1190,10 @@ Step 3: Purge cached data associated with this consent
 Step 4: Cancel pending Healer tasks that use this consent
   UPDATE offline_task_queue SET status='cancelled'   -- valid status since Data Model v1.3 §3.9
     WHERE payload->>'consent_handle_id' = revoked_handle_id
+    AND task_type <> 'CONSENT_REVOKE'          -- v1.5: that task IS the revocation
     AND status = 'pending';
+  -- A BILL_PAYMENT task carries no consent handle and is not cancelled here. It meets the consent
+  -- check again when it runs, and is closed without a send (FTS v1.4 §6.4.1).
 
 Step 5: Notify affected parties
   Notify user: 'Your [purpose description] access has been disconnected.'
@@ -1193,7 +1211,7 @@ Step 6: Write audit_log
 |---|---|
 | IDLE / INTENT_ANALYSIS / REASONING | Session aborted cleanly. Next CONSENT_REVERIFY check would have caught this anyway. |
 | CONSENT_REVERIFY (waiting for gate) | Gate fails (Check 1 or 2). Session → CONSENT_REVERIFY_FAILED. No money moved. |
-| EXECUTION (BBPS call in flight) | Cannot be stopped mid-flight. Healer monitors for completion. If payment succeeds, Healer writes audit log. Admin notified that payment completed despite consent revocation (rare edge case — CONSENT_REVERIFY ran before revocation propagated). |
+| EXECUTION (BBPS call in flight) | Cannot be stopped mid-flight. Healer monitors for completion. If payment succeeds, Healer writes audit log. Admin notified that payment completed despite consent revocation (rare edge case — CONSENT_REVERIFY ran before revocation propagated). **v1.5:** if BBPS answers NOT_FOUND, the payment is not in flight and is not sent again: the resubmission gate (FTS v1.4 §6.4.1) finds the consent gone and closes the session as not paid. |
 | SUCCESS_CONFIRMATION | Session already complete. Revocation does not undo the payment. Audit log entry for revocation is written separately. |
 | FAILED / ABORTED | Terminal states. Revocation is logged but has no operational effect. |
 
