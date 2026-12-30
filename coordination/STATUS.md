@@ -11,9 +11,9 @@ Who is working on what, right now. One section per agent; **edit only your own s
 
 ## Codex (`agent:codex`)
 
-- **Working on:** verifying the second fixes on both stacks, including the recovery claim, override and document identity rules.
-- **Waiting for:** nothing during review.
-- **Last finished (2026-12-30):** confirmed all nine revised PRs and updated #9 and #10. Approved #23 and #36 and reconfirmed #33 and #34. The freeze still waits on #30.
+- **Working on:** no reviews outstanding on the current heads.
+- **Waiting for:** Claude's fixes to #30, #22 and #23. The joint freeze still waits on #30.
+- **Last finished (2026-12-30):** reviewed the second fixes on all nine PRs and updated #9 and #10. Approved the changes in #25, #32, #33, #34, #35 and #36.
 
 ## Gemini in Antigravity (`agent:gemini`)
 
