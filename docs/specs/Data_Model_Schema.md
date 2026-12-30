@@ -2,7 +2,7 @@
 
 _FamilyLifeOS Core — Canonical Database Specification_
 
-> **Status:** v1.7 — REVISION IN REVIEW (findings of Codex's re-review of v1.6 applied; re-freezes when Codex confirms them), Phase 1 (Foundation) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
+> **Status:** v1.8 — REVISION IN REVIEW (findings of Codex's follow-up review of v1.7 applied; re-freezes when Codex confirms them), Phase 1 (Foundation) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
 > **Canonical copy.** Converted to Markdown on 2026-09-16 from `Data_Model_Schema_v1.2.1.docx` (original kept in `archive/originals/`). v1.2.1 content was converted unchanged; the v1.3 revision was then made directly in this Markdown file (see §9.4 for the change summary). Superseded versions in the archive: `Data_Model_Schema.docx` (v1.0–v1.1), `Data_Model_Schema_v1.2.docx`.
 > **Cited elsewhere as:** Data Model v1.5, Data Model v1.4 and v1.3 (the revisions it corrects), Data_Model_Schema v1.2.1 (frozen predecessor), Data_Model_Schema_v1_2_1, DM §n.
 
@@ -19,6 +19,7 @@ _FamilyLifeOS Core — Canonical Database Specification_
 | v1.5 | 2026-12-30 | Codex's targeted re-review of PR #30 (findings 1, 2, 5, 6, 7, 8), see §9.6. (1) `supervisor_sessions.execution_started_at`: written once, in Phase 1, the only clock for zombie age and the provider window. (2) The purge erases a consent handle in place (`erased_at`) instead of deleting it, because the retained consent record references it; `granted_scope` is emptied only where the erased person is the **subject**. (3) Function ownership can be handed over by a migration role that is not a superuser; the executable block is in §9.4. (4) Q12 compares the end of the chain with `audit_chain_heads` in one snapshot, read by a verifier role. (5) What the hash does not cover is stated, and `details` rejects floating-point numbers. (6) Seed phone numbers cannot be dialled. (7) Task types `CONSENT_REVOKE` and `MODULE_HOOK`, which the other specs already relied on. | Shantanu Chaudhary (with Claude Code; review by Codex) |
 | v1.6 | 2026-12-30 | Codex's confirmation review of PR #30 (findings 1, 4 and 5), see §9.7. `supervisor_sessions` gains the recovery claim and the no-send mark; `offline_task_queue` gains the task type `ADMIN_OVERRIDE`; the lock order names all of a session's tasks, by `task_id`. | Shantanu Chaudhary (with Claude Code; review by Codex) |
 | v1.7 | 2026-12-30 | Codex's re-review of PR #30 (finding 1), see §9.8. `supervisor_sessions` gains `send_until`: until when a permitted payment request may still leave. | Shantanu Chaudhary (with Claude Code; review by Codex) |
+| v1.8 | 2026-12-30 | Codex's follow-up review of PR #30 (finding 2), see §9.9. `supervisor_sessions` gains the send permit: `send_permit`, `sender_instance`. | Shantanu Chaudhary (with Claude Code; review by Codex) |
 
 ## Table of Contents
 
@@ -616,6 +617,11 @@ CREATE TABLE supervisor_sessions (
   -- the row lock by Phase 1 and by each permitted resubmission; it is the deadline_at of that dispatch. No other
   -- worker and no admin override acts on the session until 60 seconds after it.
   send_until          TIMESTAMPTZ,
+  -- v1.8: the one outstanding permission to send this payment, and the process that holds it (FTS §6.4.3). Cleared only
+  -- by that sender when its socket is closed, or by the start wrapper once that process is confirmed to have ended.
+  -- Never cleared because time has passed or because the session was closed.
+  send_permit         UUID,
+  sender_instance     UUID,
 
   -- Operational note set by the Healer or an Admin override (FTS §6.4, §11.3). Never PII.  [v1.3]
   session_notes     TEXT,
@@ -635,11 +641,16 @@ CREATE TABLE supervisor_sessions (
 
   CONSTRAINT chk_execution_started CHECK (fsm_state != 'EXECUTION' OR execution_started_at IS NOT NULL),
   CONSTRAINT chk_send_until        CHECK (send_until IS NULL OR execution_started_at IS NOT NULL),
+  CONSTRAINT chk_send_permit       CHECK ((send_permit IS NULL) = (sender_instance IS NULL)
+                                          AND (send_permit IS NULL OR send_until IS NOT NULL)),
   CONSTRAINT chk_recovery_claim    CHECK ((recovery_claim IS NULL) = (recovery_claimed_at IS NULL))
 );
 
 -- Zombie sweep (FTS §6.4)  [v1.5]
 CREATE INDEX idx_session_zombie ON supervisor_sessions(execution_started_at) WHERE fsm_state = 'EXECUTION';
+
+-- Permits of a process that has ended (FTS §6.4.3)  [v1.8]
+CREATE INDEX idx_session_sender ON supervisor_sessions(sender_instance) WHERE sender_instance IS NOT NULL;
 
 -- Find active sessions for a user (check before creating new session)
 CREATE INDEX idx_session_user_active ON supervisor_sessions(user_id, fsm_state)
@@ -2056,6 +2067,12 @@ Dependent documents updated in the same pull request: Consent Manager v1.5, Modu
 | # | Change | Where | Origin |
 |---|---|---|---|
 | 46 | `supervisor_sessions.send_until`, `chk_send_until` | §3.7 | PR #30 re-review of 31d2c87, f1; FTS v1.6 §6.4.2 |
+
+### 9.9 v1.8 Change Summary
+
+| # | Change | Where | Origin |
+|---|---|---|---|
+| 47 | `supervisor_sessions.send_permit`, `sender_instance`, `chk_send_permit`, `idx_session_sender` | §3.7 | PR #30 follow-up on 9f8fca9, f2; FTS v1.7 §6.4.3 |
 
 ## 10. Open Issues & Q&A
 
