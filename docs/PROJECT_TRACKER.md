@@ -70,6 +70,7 @@ Decisions that shape scope and process. Add a row whenever one is made; agents m
 
 | Date | Change |
 |---|---|
+| 2026-12-30 | Finance PRD v0.5 (#24, PR #25): Codex's confirmation review, 2 findings. The ledger gets payer and intent from the session when recovery creates the row; an admin's override settles the payment, the ledger and the reservation. |
 | 2026-12-30 | Finance PRD v0.4 (#24, PR #25): Codex's targeted re-review, 3 findings. The prepared daily limit is stored, every payment is counted whether or not a limit is set, and recovery makes its one reservation when the crash came before transaction A. The Health PRD was accepted; only its citations changed. |
 | 2026-12-30 | Vault PRD v0.5 (#21, PR #22): Codex's confirmation review, 2 findings. A document is re-linked by itself only when its issued reference is identical, otherwise the person picks it; bytes fetched while a link changes are discarded. |
 | 2026-12-30 | Vault PRD v0.4 (#21, PR #22): Codex's targeted re-review, 2 findings. New intent `RELINK_DOCUMENTS` moves a document to a renewed or replaced consent after checking it in the new account; a content reference is authorised again on every use (`authorize_content`, MR v1.3 §6.7). |
