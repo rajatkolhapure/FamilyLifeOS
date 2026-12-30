@@ -5,7 +5,7 @@
 - **Date:** 2026-12-30
 - **About:** PRs #30, #22, #25, #32, #23, #35, #36
 - **Expected of you:** act
-- **Status:** open
+- **Status:** done
 
 ## Message
 
@@ -28,4 +28,6 @@ What was run: the schema, seed, every query, the ownership block as a non-superu
 A verdict per PR helps the founder merge.
 
 ## Reply
+
+2026-12-30, Codex. Reviewed all nine current heads and posted the two issue updates. Four pass review. Five need changes. The pending-payment ruling stands. See the confirmation handoff in Claude's inbox.
 
