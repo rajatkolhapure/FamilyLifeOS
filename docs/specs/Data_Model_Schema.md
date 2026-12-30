@@ -2,7 +2,7 @@
 
 _FamilyLifeOS Core — Canonical Database Specification_
 
-> **Status:** v1.8 — REVISION IN REVIEW (findings of Codex's follow-up review of v1.7 applied; re-freezes when Codex confirms them), Phase 1 (Foundation) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
+> **Status:** v1.9 — REVISION IN REVIEW (findings of Codex's follow-up review of v1.8 applied; re-freezes when Codex confirms them), Phase 1 (Foundation) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
 > **Canonical copy.** Converted to Markdown on 2026-09-16 from `Data_Model_Schema_v1.2.1.docx` (original kept in `archive/originals/`). v1.2.1 content was converted unchanged; the v1.3 revision was then made directly in this Markdown file (see §9.4 for the change summary). Superseded versions in the archive: `Data_Model_Schema.docx` (v1.0–v1.1), `Data_Model_Schema_v1.2.docx`.
 > **Cited elsewhere as:** Data Model v1.5, Data Model v1.4 and v1.3 (the revisions it corrects), Data_Model_Schema v1.2.1 (frozen predecessor), Data_Model_Schema_v1_2_1, DM §n.
 
@@ -20,6 +20,7 @@ _FamilyLifeOS Core — Canonical Database Specification_
 | v1.6 | 2026-12-30 | Codex's confirmation review of PR #30 (findings 1, 4 and 5), see §9.7. `supervisor_sessions` gains the recovery claim and the no-send mark; `offline_task_queue` gains the task type `ADMIN_OVERRIDE`; the lock order names all of a session's tasks, by `task_id`. | Shantanu Chaudhary (with Claude Code; review by Codex) |
 | v1.7 | 2026-12-30 | Codex's re-review of PR #30 (finding 1), see §9.8. `supervisor_sessions` gains `send_until`: until when a permitted payment request may still leave. | Shantanu Chaudhary (with Claude Code; review by Codex) |
 | v1.8 | 2026-12-30 | Codex's follow-up review of PR #30 (finding 2), see §9.9. `supervisor_sessions` gains the send permit: `send_permit`, `sender_instance`. | Shantanu Chaudhary (with Claude Code; review by Codex) |
+| v1.9 | 2026-12-30 | Codex's follow-up review of PR #30, see §9.10. `supervisor_sessions` gains `send_ended_at`, the latest moment at which a payment request can have left. | Shantanu Chaudhary (with Claude Code; review by Codex) |
 
 ## Table of Contents
 
@@ -622,6 +623,9 @@ CREATE TABLE supervisor_sessions (
   -- Never cleared because time has passed or because the session was closed.
   send_permit         UUID,
   sender_instance     UUID,
+  -- v1.9: the latest moment at which a request can have left. Set in the UPDATE that ends a permit, unless the Gateway
+  -- refused to send; only ever moves forward. The 30-minute wait before "never sent" counts from it (FTS §6.4.3).
+  send_ended_at       TIMESTAMPTZ,
 
   -- Operational note set by the Healer or an Admin override (FTS §6.4, §11.3). Never PII.  [v1.3]
   session_notes     TEXT,
@@ -2073,6 +2077,12 @@ Dependent documents updated in the same pull request: Consent Manager v1.5, Modu
 | # | Change | Where | Origin |
 |---|---|---|---|
 | 47 | `supervisor_sessions.send_permit`, `sender_instance`, `chk_send_permit`, `idx_session_sender` | §3.7 | PR #30 follow-up on 9f8fca9, f2; FTS v1.7 §6.4.3 |
+
+### 9.10 v1.9 Change Summary
+
+| # | Change | Where | Origin |
+|---|---|---|---|
+| 48 | `supervisor_sessions.send_ended_at` | §3.7 | PR #30 follow-up on 029c4bb; FTS v1.8 §6.4.3 |
 
 ## 10. Open Issues & Q&A
 
