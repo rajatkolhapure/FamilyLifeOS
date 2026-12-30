@@ -203,7 +203,8 @@ async def test_audit_ownership_installs_without_a_superuser(postgres_url: str) -
             await append(server)
         await server.execute("SET ROLE familylifeos_audit_verifier")
         assert await audit_chain.first_broken_entry(server, demo.SHARMAS) is None
-        assert await server.fetchval("SELECT last_seq FROM core.audit_chain_heads") == 1
+        head = "SELECT last_seq FROM core.audit_chain_heads WHERE family_id = $1"
+        assert await server.fetchval(head, demo.SHARMAS) == 1
     finally:
         await migration.close()
         await server.close()
@@ -246,8 +247,10 @@ async def nanis_consent(connection: asyncpg.Connection) -> uuid.UUID:
 async def consent(connection: asyncpg.Connection, handle: uuid.UUID) -> asyncpg.Record:
     return await connection.fetchrow(
         "SELECT r.granted_scope, h.external_consent_id, h.data_scope, h.status, h.erased_at IS NOT NULL AS erased "
-        "FROM consent_records r JOIN consent_handles h ON h.consent_id = r.consent_handle_id WHERE h.consent_id = $1",
-        handle,
+        "FROM consent_records r JOIN consent_handles h "
+        "ON h.consent_id = r.consent_handle_id AND h.family_id = r.family_id "
+        "WHERE h.consent_id = $1 AND h.family_id = $2",
+        *(handle, demo.SHARMAS),
     )
 
 
@@ -268,16 +271,21 @@ async def test_purging_only_the_proxy_leaves_the_dependants_consent_alone(connec
 async def test_a_pending_revocation_delays_only_the_handles_erasure(connect: Connect) -> None:
     connection = await connect()
     handle = await nanis_consent(connection)
-    await connection.execute(
-        "INSERT INTO offline_task_queue (family_id, user_id, task_type, payload) VALUES ($1, $2, 'CONSENT_REVOKE', $3)",
-        *(demo.SHARMAS, demo.NANI, {"consent_handle_id": str(handle)}),
+    queue = (
+        "INSERT INTO offline_task_queue (family_id, user_id, task_type, payload) "
+        "VALUES ($1, $2, 'CONSENT_REVOKE', $3) RETURNING task_id"
     )
+    revocation = await connection.fetchval(queue, demo.SHARMAS, demo.NANI, {"consent_handle_id": str(handle)})
+    unrelated = await connection.fetchval(queue, demo.SHARMAS, demo.PRIYA, {"consent_handle_id": str(uuid.uuid4())})
     await purge(connection, demo.NANI)
     waiting = await consent(connection, handle)
     assert (waiting["granted_scope"], waiting["external_consent_id"], waiting["erased"]) == ({}, "made-up-id", False)
-    await connection.execute("UPDATE offline_task_queue SET status = 'succeeded'")
+    done = "UPDATE offline_task_queue SET status = 'succeeded' WHERE task_id = $1 AND family_id = $2"
+    assert await connection.execute(done, revocation, demo.SHARMAS) == "UPDATE 1"
     await purge(connection, demo.NANI)
     assert (await consent(connection, handle))["erased"]
+    status = "SELECT status FROM offline_task_queue WHERE task_id = $1 AND family_id = $2"
+    assert await connection.fetchval(status, unrelated, demo.SHARMAS) == "pending"
 
 
 async def test_the_demo_changes_only_the_sharmas_entries(connect: Connect) -> None:
