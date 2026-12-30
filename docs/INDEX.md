@@ -28,7 +28,7 @@ This is the only list of document versions and statuses in the repository. To ch
 | [Tech Spec: Consent Manager](specs/Tech_Spec_Consent_Manager.md) | v1.5 | Frozen, in review | 2026-12-30 | FROZEN — v1.5 (Codex's review findings applied; approved by Codex 2026-12-30) |
 | [Tech Spec: Financial Transaction Safety](specs/Tech_Spec_Financial_Transaction_Safety.md) | v1.10 | Frozen | 2026-12-30 | FROZEN — v1.10 (for the Phase 1 simulator; a real provider also needs an established `provider_visibility_b… |
 | [Tech Spec: Module Registry & Agent Communication Contract](specs/Tech_Spec_Module_Registry.md) | v1.6 | Frozen | 2026-12-30 | FROZEN — v1.6 (Phase 1; approved by Codex 2026-12-30) |
-| [Tech Spec: DPI Simulator Architecture](specs/Tech_Spec_Simulator_Architecture.md) | v0.1 | Draft, in review | 2026-09-17 | DRAFT v0.1 — for review (Codex) |
+| [Tech Spec: DPI Simulator Architecture](specs/Tech_Spec_Simulator_Architecture.md) | v0.4 | Draft, in review | 2026-12-30 | DRAFT v0.4 — Codex's confirmation review of v0.3 (1 finding) applied; confirmation pending |
 | [Tech Spec: Supervisor State Machine & Data Policies](specs/Tech_Spec_Supervisor_State_Machine.md) | v2.1 | Frozen | 2026-02-13 | CANONICAL — v2.1 (Phase 1, Launch Ready); implementation depth added by the frozen P0 specs |
 
 ## Runbooks
