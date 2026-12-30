@@ -2,9 +2,9 @@
 
 _FamilyLifeOS Core — Canonical Database Specification_
 
-> **Status:** v1.4 — REVISION IN REVIEW (Codex round-2 findings applied; re-freezes after Codex's targeted re-review), Phase 1 (Foundation) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-09-21
+> **Status:** v1.5 — REVISION IN REVIEW (findings of Codex's targeted re-review applied; re-freezes when Codex confirms them), Phase 1 (Foundation) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
 > **Canonical copy.** Converted to Markdown on 2026-09-16 from `Data_Model_Schema_v1.2.1.docx` (original kept in `archive/originals/`). v1.2.1 content was converted unchanged; the v1.3 revision was then made directly in this Markdown file (see §9.4 for the change summary). Superseded versions in the archive: `Data_Model_Schema.docx` (v1.0–v1.1), `Data_Model_Schema_v1.2.docx`.
-> **Cited elsewhere as:** Data Model v1.4, Data Model v1.3 (the revision it corrects), Data_Model_Schema v1.2.1 (frozen predecessor), Data_Model_Schema_v1_2_1, DM §n.
+> **Cited elsewhere as:** Data Model v1.5, Data Model v1.4 and v1.3 (the revisions it corrects), Data_Model_Schema v1.2.1 (frozen predecessor), Data_Model_Schema_v1_2_1, DM §n.
 
 ## 0. Document Governance
 
@@ -16,6 +16,7 @@ _FamilyLifeOS Core — Canonical Database Specification_
 | v1.2.1 | 2026-02-21 | Documentation patch (no DDL changes): Q1 query annotated to clarify SYSTEM_ACTOR family isolation; audit_log.fsm_exit_state comment linked to NFR v2.1 telemetry enum. Tracker: Security_Threat_Model.md escalated from P1 to late-P0; offline_task_queue composite idempotency key added to parking lot. | Shantanu Chaudhary |
 | v1.3 | 2026-09-17 | Revision for the founder decisions of 2026-09-17 and Inconsistency Register items 1–3, 7, 8, 10–12 (see §9.4 for the full list): roles renamed spouse→member, child→minor; resource lock moved to its own `resource_lock` table (§3.11); `supervisor_sessions` gains intent_type, bbps_transaction_ref_id, healer_poll_count, session_notes; `offline_task_queue.status` gains 'cancelled'; `consent_handles.provider` gains 'ONDC'; `consent_records`, `consent_ui_disclosures` and the enforce_dpi_handle trigger folded in from Consent Manager v1.1 (§3.12–3.13); registry tables folded in from Module Registry (§3.14–3.15); `role_module_permissions` and the four kernel views (§3.16–3.17); audit write protocol `fn_lock_audit_tail` / `fn_append_audit` (§3.18); action taxonomy widened to the union across specs (§6); session-expiry cleanup no longer aborts EXECUTION sessions (§7.4); NULL previous_hash serialises as '' (§3.6, Q12); seed UUIDs made valid (§8); all kernel objects in schema `core` (§1.1). No database exists yet, so V001 is authored from this version. | Shantanu Chaudhary (with Claude Code) |
 | v1.4 | 2026-09-21 | Codex review round 2 (issue #10: 17 findings; issue #9 finding 12; PR #22 finding 3) and four founder rulings of 2026-09-21, see §9.5: audit chain gets a per-family head row and a durable append sequence (`audit_chain_heads`, `audit_log.chain_seq`, `occurred_at`); the audit functions are schema-qualified with a pinned search_path and a narrow owner; purge anonymises the `users` row in place instead of deleting it (`purged_at`), so audit and consent references survive; `users.is_child`; proxy re-confirmation state on `consent_records`; composite FK to the disclosure shown; deletion no longer aborts EXECUTION sessions; `supervisor_sessions.resource_key` and one intent identifier for collision checks; lock history no longer cascades away with its session; kernel views filter to live, unexpired rows and are declared candidate references, not authorisation; relationship types guardian/ward and the view `v_guardians` (moved here from PR #22, with the live-subject fix); module audit codes registered with typed payloads (taxonomy is 52 codes); family-level settings table convention; seed runs clean as one migration; one SYSTEM_ACTOR_UUID. V001 is still authored directly from this version. | Shantanu Chaudhary (with Claude Code; review by Codex) |
+| v1.5 | 2026-12-30 | Codex's targeted re-review of PR #30 (findings 1, 2, 5, 6, 7, 8), see §9.6. (1) `supervisor_sessions.execution_started_at`: written once, in Phase 1, the only clock for zombie age and the provider window. (2) The purge erases a consent handle in place (`erased_at`) instead of deleting it, because the retained consent record references it; `granted_scope` is emptied only where the erased person is the **subject**. (3) Function ownership can be handed over by a migration role that is not a superuser; the executable block is in §9.4. (4) Q12 compares the end of the chain with `audit_chain_heads` in one snapshot, read by a verifier role. (5) What the hash does not cover is stated, and `details` rejects floating-point numbers. (6) Seed phone numbers cannot be dialled. (7) Task types `CONSENT_REVOKE` and `MODULE_HOOK`, which the other specs already relied on. | Shantanu Chaudhary (with Claude Code; review by Codex) |
 
 ## Table of Contents
 
@@ -27,14 +28,14 @@ _FamilyLifeOS Core — Canonical Database Specification_
 - **6. Audit Log Action Taxonomy** — 52 standardised action codes (union across all specs) • SYSTEM_ACTOR_UUID convention
 - **7. Data Lifecycle Management** — 7.1 Soft Delete & DPDP • 7.2 Hash Chain Schedule • 7.3 Rate Limit Reset • 7.4 Session Expiry Cleanup
 - **8. Seed Data (Development & Testing)** — Sharma Family canonical test scenario
-- **9. Migration Notes & Schema Evolution** — 9.1 Stability Commitment • 9.2 Alembic • 9.3 Module Table Convention • 9.4 v1.3 Change Summary & Migration Plan • 9.5 v1.4 Change Summary
+- **9. Migration Notes & Schema Evolution** — 9.1 Stability Commitment • 9.2 Alembic • 9.3 Module Table Convention • 9.4 v1.3 Change Summary & Migration Plan • 9.5 v1.4 Change Summary • 9.6 v1.5 Change Summary
 - **10. Open Issues & Q&A** — Resolved issues • 7 Q&A entries
 
 ## 1. Purpose & Design Philosophy
 
 This document is the canonical database specification for FamilyLifeOS. It defines every table, column, index, constraint, and query pattern that the engineering team will use to implement the Core Kernel. Every other technical document (FSM Spec, Financial Transaction Safety, Consent Manager) depends on this schema being stable and agreed upon before implementation begins.
 
-> ⚠ REVISION IN REVIEW (v1.4): Codex's round-2 review (2026-09-21) required changes; v1.4 applies them (§9.5) and goes back to Codex for a targeted re-review, after which the document re-freezes. History: v1.3 was unfrozen on 2026-09-17 to apply three founder-approved decisions (role names, resource lock table, session columns) and to fold in the tables that Consent Manager v1.1 and Module Registry v1.0 had defined outside this document. Codex runs review round 2; on approval the document re-freezes. v1.2.1 passed two independent reviews.
+> ⚠ REVISION IN REVIEW (v1.5): Codex's round-2 review (2026-09-21) required changes, which v1.4 applied (§9.5); its targeted re-review (2026-12-29) found eight more points, which v1.5 applies (§9.6). The document re-freezes when Codex confirms them. History: v1.3 was unfrozen on 2026-09-17 to apply three founder-approved decisions (role names, resource lock table, session columns) and to fold in the tables that Consent Manager v1.1 and Module Registry v1.0 had defined outside this document. Codex runs review round 2; on approval the document re-freezes. v1.2.1 passed two independent reviews.
 > Schema changes after a freeze require: a written migration plan (Alembic file), review of all affected queries in Section 5, backward-compatible changes only, and team announcement before merging.
 > All other P0 documents reference this schema by table and column name. If any other document's DDL differs from this one, this document wins.
 
@@ -395,6 +396,10 @@ CREATE TABLE consent_handles (
   -- Reset to FALSE after successful re-validation.
   revalidation_required BOOLEAN       NOT NULL DEFAULT FALSE,
 
+  -- v1.5: set once, by the purge (§7.1). From then on the row is an empty placeholder: external_consent_id is
+  -- 'erased:' || consent_id, data_scope is '{}'. The row itself stays because consent_records references it.
+  erased_at             TIMESTAMPTZ,
+
   created_at            TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
   updated_at            TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
 
@@ -409,6 +414,11 @@ CREATE TABLE consent_handles (
   -- expiry must be after grant (catches invalid API responses or mis-ordered timestamps)
   CONSTRAINT chk_expiry_after_grant CHECK (
     granted_at IS NULL OR expires_at > granted_at
+  ),
+  -- v1.5: an erased handle holds nothing the provider issued and can never be used again
+  CONSTRAINT chk_erased_handle CHECK (
+    erased_at IS NULL
+    OR (status IN ('expired','revoked') AND data_scope = '{}' AND external_consent_id = 'erased:' || consent_id::text)
   )
 );
 
@@ -519,6 +529,21 @@ CREATE INDEX idx_audit_user ON audit_log(user_id, timestamp DESC);
 > because the purge never deletes a `users` row; it empties it (§7.1). Audit rows are never rewritten, cascaded
 > or re-hashed, and `details` never held personal data in the first place (§6).
 
+> ⚠  v1.5, what the hash covers and what it does not. The hash covers `log_id`, `user_id`, `action`, `details` and
+> the link to the previous row. It does **not** cover `family_id`, `fsm_exit_state`, `timestamp`, `occurred_at` or
+> `chain_seq`, so a passing Q12 is no evidence about those columns. The formula stays as it is (AGENTS invariant 22).
+> The gap is closed by checks and by a rule:
+> - Rule: a fact that matters as evidence belongs in `details`. The outcome is already there, because each outcome has
+>   its own action code; the provider's execution time is written to `details.executed_at` as well as `occurred_at`
+>   (FTS §4.7).
+> - The verifier (§7.2) also checks: `fsm_exit_state` agrees with the row's action code where a
+>   spec fixes the pair (FTS §4.7 does for payments); `occurred_at`
+>   equals `details.executed_at` where that key exists, and is not later than `timestamp`; `timestamp` does not decrease
+>   along `chain_seq` (a warning only, because a server clock can be set back); `user_id` belongs to the row's family or is SYSTEM_ACTOR_UUID. `chain_seq` and `family_id` are
+>   held by the links and the head comparison (Q12).
+> - These checks catch mistakes and careless edits. Against someone who can rewrite the database they prove nothing,
+>   and neither does an unkeyed hash; that question belongs to the threat model.
+
 > ⚠  IMPORTANT: The database CHECK constraint for hash verification from Master Context v2.0 has been intentionally removed.
 > Reason: digest() inside a CHECK constraint is evaluated on every INSERT and every SELECT that checks constraints.
 > This creates performance degradation and makes the hash algorithm tightly coupled to the DB engine.
@@ -571,6 +596,11 @@ CREATE TABLE supervisor_sessions (
   -- Number of Healer polls performed on this session while it was a zombie (FTS §6.4, §7.3)  [v1.3]
   healer_poll_count INTEGER       NOT NULL DEFAULT 0,
 
+  -- v1.5: when Phase 1 committed (FTS §4.2). Written once, in that transaction, and never updated: every elapsed
+  -- time in the Healer (zombie age, the 4-hour limit, the provider's 24-hour window) counts from here. updated_at
+  -- cannot serve, because each Healer poll changes the row and so moves it.
+  execution_started_at TIMESTAMPTZ,
+
   -- Operational note set by the Healer or an Admin override (FTS §6.4, §11.3). Never PII.  [v1.3]
   session_notes     TEXT,
 
@@ -585,8 +615,13 @@ CREATE TABLE supervisor_sessions (
   expires_at        TIMESTAMPTZ   NOT NULL,  -- NO DEFAULT: app must set state-appropriate value
 
   created_at        TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
-  updated_at        TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+  updated_at        TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+
+  CONSTRAINT chk_execution_started CHECK (fsm_state != 'EXECUTION' OR execution_started_at IS NOT NULL)
 );
+
+-- Zombie sweep (FTS §6.4)  [v1.5]
+CREATE INDEX idx_session_zombie ON supervisor_sessions(execution_started_at) WHERE fsm_state = 'EXECUTION';
 
 -- Find active sessions for a user (check before creating new session)
 CREATE INDEX idx_session_user_active ON supervisor_sessions(user_id, fsm_state)
@@ -671,6 +706,8 @@ CREATE TABLE offline_task_queue (
                      'HEALTH_FETCH',      -- ABHA record fetch failed
                      'ONDC_ORDER',        -- ONDC commerce order failed
                      'NOTIFICATION',      -- Push/WhatsApp notification failed
+                     'CONSENT_REVOKE',    -- Provider did not acknowledge a revocation (CM §2.2, §4.3)  [v1.5]
+                     'MODULE_HOOK',       -- on_role_changed delivery (Module Registry §6.7)  [v1.5]
                      'AUDIT_LOG_WRITE'    -- Audit log write failed (CRITICAL)
                    )),
 
@@ -1164,18 +1201,13 @@ BEGIN
   RETURN p_log_id;
 END $$;
 
--- Ownership and privileges. The functions run as their owner, so the owner holds exactly what they need.
--- CREATE ROLE familylifeos_audit_owner NOLOGIN;
--- GRANT USAGE ON SCHEMA core TO familylifeos_audit_owner;
--- GRANT SELECT, INSERT ON core.audit_log TO familylifeos_audit_owner;               -- no UPDATE, no DELETE
--- GRANT SELECT, INSERT, UPDATE ON core.audit_chain_heads TO familylifeos_audit_owner;
--- ALTER FUNCTION core.fn_lock_audit_tail(UUID) OWNER TO familylifeos_audit_owner;
--- ALTER FUNCTION core.fn_append_audit(UUID,UUID,UUID,VARCHAR,JSONB,VARCHAR,VARCHAR,VARCHAR,TIMESTAMPTZ)
---   OWNER TO familylifeos_audit_owner;
+-- Ownership and privileges. The functions run as their owner, so the owner holds exactly what they need. The
+-- owner role, the hand-over and the grants are the block "Audit roles and ownership" in §9.4. It is separate
+-- because roles belong to the whole database server, not to one database.
 REVOKE ALL ON core.audit_chain_heads FROM PUBLIC;   -- and no grant to familylifeos_app or any module role
 REVOKE ALL ON FUNCTION core.fn_lock_audit_tail(UUID) FROM PUBLIC;
 REVOKE ALL ON FUNCTION core.fn_append_audit(UUID,UUID,UUID,VARCHAR,JSONB,VARCHAR,VARCHAR,VARCHAR,TIMESTAMPTZ) FROM PUBLIC;
--- GRANT EXECUTE on both to familylifeos_app and to each role_module_<id> at registration.
+-- EXECUTE on both goes to familylifeos_app (§9.4) and to each role_module_<id> at registration.
 ```
 
 Why each hardening line is there (PostgreSQL 15 documentation, CREATE FUNCTION, "Writing SECURITY DEFINER Functions Safely"): a SECURITY DEFINER function resolves unqualified names through the **caller's** search_path, so a caller who can create a schema or a temporary table named `audit_log` could make the function write there with the owner's privileges. Every object is therefore schema-qualified, `search_path` is pinned with `pg_temp` last, and the owner is a no-login role with no rights beyond the two tables. `fn_append_audit` does not trust the application to have called Step 1: it takes the lock itself.
@@ -1197,13 +1229,13 @@ async with conn.transaction():                     # READ COMMITTED, the Postgre
 ```
 
 Contention and retry (v1.4):
-- Lock the chain head **last among row locks and as late as possible**: business rows first (`families` FOR UPDATE for cardinality, the session row, the resource lock), then the audit head, then COMMIT. One order everywhere means no deadlock between two writers of one family. The head lock serialises a family's writers for the few milliseconds between Step 1 and COMMIT; never hold it across an external call.
+- Lock the chain head **last among row locks and as late as possible**: business rows first, in this order: `families` (FOR UPDATE for cardinality), the session row, the queue task row, the resource lock; then the audit head, then COMMIT. After each wait, re-read the state the write depends on; if another writer has already done the work, commit without appending (FTS §4.7). One order everywhere means no deadlock between two writers of one family. The head lock serialises a family's writers for the few milliseconds between Step 1 and COMMIT; never hold it across an external call.
 - Transactions run at READ COMMITTED. A writer that waited on the head lock re-reads the row when the lock is granted and therefore hashes against the new head. Under REPEATABLE READ or SERIALIZABLE the same wait ends in SQLSTATE 40001; the caller retries the **whole business transaction** (at most 3 attempts, jittered 10–50 ms), never just the audit call.
 - `AUDIT_CHAIN_HEAD_MISMATCH` and `AUDIT_CHAIN_NOT_LOCKED` are programmer errors (hash computed before the lock, or Step 1 skipped). They abort the business transaction and are not retried.
 - Required tests (Test Automation Strategy, audit-chain package): two connections appending to an **empty** chain; two connections appending to an existing chain; two rows in one transaction; a caller with `search_path` pointing at a schema that contains its own `audit_log`; a module role attempting direct DML on `core.audit_log` and `core.audit_chain_heads`. In every passing case both business operations commit and Q12 verifies one linear chain with `chain_seq` 1..n.
 
-> ⚠  The `details` argument must already be a typed, PII-free payload (§6: identifiers, amounts, registered enum
-> values; never free text). Typed payload models per action code are specified in
+> ⚠  The `details` argument must already be a typed, PII-free payload (§6: identifiers, integer amounts, registered
+> enum values; never free text, never a floating-point number at any depth, §6.1). Typed payload models per action code are specified in
 > Tech_Spec_Audit_Log_Implementation.md (P1) and are required before any real user data enters the system
 > (tracker parking lot). The payloads of the module codes added in v1.4 are fixed in §6.1 already.
 
@@ -1266,7 +1298,7 @@ On-delete service responsibilities (in addition to setting deleted_at):
 - Immediately deactivate all proxy_assignments where proxy_user_id = deleted user. Do not wait for hard purge.
 - Immediately set status = 'revoked' on all consent_handles for the deleted user. Revoke DPI consents via the provider API in the same transaction.
 - Immediately abort the deleted user's supervisor_sessions in every non-terminal state **except EXECUTION** (v1.4). A session in EXECUTION may already have moved money; nothing but the Healer may take it out of that state (FTS §6–7, §7.4 below, AGENTS invariant 19). Deletion cuts the person's access and consents at once; it does not cut the system's duty to finish the books. The Healer reconciles the session under SYSTEM_ACTOR_UUID, writes the payment's audit row, and releases the lock. The balance-check consent it would have needed is no longer required: reconciliation only asks the biller network for the status of a payment already submitted.
-- A consent record the deleted user granted **as a proxy** for a managed profile stays valid and is flagged `proxy_reconfirm_required = TRUE` (§3.12; Consent Manager v1.4 §2.6.4).
+- A consent record the deleted user granted **as a proxy** for a managed profile stays valid and is flagged `proxy_reconfirm_required = TRUE` (§3.12; Consent Manager v1.5 §2.6.4).
 - Revocation of proxy_assignments for managed profiles: if the deleted user was the sole (primary) proxy for a managed profile, alert Admin immediately — the managed profile is now without a caregiver.
 
 > ℹ  The purge job (nightly at 01:00 IST) erases the personal data (§7.1). v1.4: it does not delete the
@@ -1537,13 +1569,22 @@ ORDER BY u_from.display_name, fr.relationship_type;
 
 ### Q12 — Verify Audit Log Hash Chain Integrity
 
-Used by: Daily integrity verification job. Reads all entries for a family in append order (`chain_seq`, v1.4), re-computes expected_hash, and flags any mismatch. Run as a read-only operation against a replica, not the primary.
+Used by: Daily integrity verification job. Reads the family's chain head and all its entries in append order (`chain_seq`), re-computes each hash, and compares the end of the chain with the head (v1.5). Without that comparison, removing the newest rows leaves a shorter chain that still verifies.
+
+Run it as the role `familylifeos_audit_verifier` (§9.4), which can read `families`, `audit_log` and `audit_chain_heads` and write nothing; the application and module roles cannot read the heads. Both statements run in **one** `REPEATABLE READ, READ ONLY` transaction, so they see one moment: a row appended meanwhile is in neither result, and no false alarm follows. A streaming replica works too. A family with no entries is checked like any other.
 ```sql
--- Fetch all entries in chain order for a family
-SELECT log_id, user_id, action, details, chain_seq, timestamp, previous_hash, current_hash
+-- BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY
+-- 1. The head. One row per family that exists, also when it has no head yet (then last_seq is NULL).
+SELECT f.family_id, h.last_seq, h.last_hash
+FROM families f LEFT JOIN audit_chain_heads h ON h.family_id = f.family_id
+WHERE f.family_id = $1;
+
+-- 2. All entries in chain order
+SELECT log_id, user_id, action, details, chain_seq, timestamp, occurred_at, fsm_exit_state, previous_hash, current_hash
 FROM audit_log
 WHERE family_id = $1
 ORDER BY chain_seq ASC;
+-- COMMIT
 
 -- Application verification loop (Python pseudocode):
 # import json, hashlib
@@ -1551,7 +1592,7 @@ ORDER BY chain_seq ASC;
 # expected_seq = 1
 # for row in rows:
 #   if row.chain_seq != expected_seq or row.previous_hash != prev_hash:        # gap, duplicate or fork (v1.4)
-#     alert_admin(family_id, row.log_id, 'HASH_CHAIN_BROKEN'); break
+#     alert_admin(family_id, row.log_id, 'HASH_CHAIN_BROKEN'); return
 #   expected_seq += 1
 #   # CRITICAL: Use canonical JSON (sorted keys, no spaces).
 #   # str(row.details) is NON-DETERMINISTIC and will produce false tamper alerts.
@@ -1559,10 +1600,14 @@ ORDER BY chain_seq ASC;
 #   payload = str(row.log_id) + str(row.user_id) + row.action + canonical_details + (prev_hash or '')   # NULL -> '' (v1.3)
 #   expected = hashlib.sha256(payload.encode('utf-8')).hexdigest()
 #   if expected != row.current_hash:
-#     alert_admin(family_id, row.log_id, 'HASH_CHAIN_BROKEN')
-#     break
+#     alert_admin(family_id, row.log_id, 'HASH_CHAIN_BROKEN'); return
 #   prev_hash = row.current_hash
+# # v1.5: the chain must end where the head says. (head.last_seq or 0) covers a family without a head row.
+# if (head.last_seq or 0, head.last_hash) != (expected_seq - 1, prev_hash):
+#   alert_admin(family_id, None, 'HASH_CHAIN_BROKEN')                          # newest rows missing, or head altered
 ```
+
+Required tests (v1.5): an intact chain; an empty family with no head row, and one whose head was created but never used; the newest row removed; every row removed; a row added past the head; a writer that appends between the two reads (the verifier still passes); the application role and a module role refused when they read `audit_chain_heads`.
 
 ## 6. Audit Log Action Taxonomy
 
@@ -1609,7 +1654,7 @@ System-initiated entries: Some audit events are triggered by automated jobs (cro
 | DATA_EXPORT_REQUESTED | System | Level 0 | Admin requested a data export (DPDP). | CM §4.5 |
 | DATA_EXPORT_COMPLETED | System | system | Export delivered; file_size_bytes, delivered_to. | CM §4.5 |
 | ACCOUNT_DELETION_REQUESTED | System | Level 0 | User requested account deletion (last entry by the user's own action). | CM §2.2 |
-| DATA_DELETION_COMPLETED | System | system | Nightly purge hard-deleted the user's rows (final entry before cascade). | CM §2.2 |
+| DATA_DELETION_COMPLETED | System | system | Nightly purge erased the user's personal data (§7.1). | CM §2.2 |
 | HASH_CHAIN_VERIFIED | System | system | Integrity check passed. | DM §7.2 |
 | SHADOW_NODE_EXPIRED | System | system | Unaccepted shadow node soft-deleted after 7 days; details={shadow_user_id, expired_at}. v1.4 removed display_name: a name is personal data. | DM §4.2 |
 | VOICE_INTENT_PROCESSED | Voice | Level 0 | A voice utterance was transcribed and passed to the Supervisor (no transcript stored). | RB §10.3 |
@@ -1629,7 +1674,7 @@ System-initiated entries: Some audit events are triggered by automated jobs (cro
 
 ### 6.1 Payloads of the module codes (v1.4)
 
-`details` holds identifiers, integer amounts, booleans and values from a registered enum. It never holds a name, phone number, drug name, dosage, prescriber, document number, date of birth, free text, or an "old value / new value" blob of arbitrary JSON. The SDK validates each payload against a Pydantic model with `extra = "forbid"`; unknown keys fail the write. The kernel codes get their models in Tech_Spec_Audit_Log_Implementation.md; the module codes are fixed here because the PRDs are about to be implemented against them.
+`details` holds identifiers, integer amounts, booleans and values from a registered enum. It never holds a name, phone number, drug name, dosage, prescriber, document number, date of birth, free text, or an "old value / new value" blob of arbitrary JSON. The SDK validates each payload against a Pydantic model with `extra = "forbid"`; unknown keys fail the write. **Numbers are integers (v1.5):** a `float` is rejected at any depth, inside nested objects and lists too, before the hash is computed. `jsonb` may return `1.0` or `1e2` in another spelling than the one that was hashed, which would raise a false tamper alert. The check lives in the audit writer itself, so it also covers codes that have no model yet. The kernel codes get their models in Tech_Spec_Audit_Log_Implementation.md; the module codes are fixed here because the PRDs are about to be implemented against them.
 
 | Action code | `user_id` (actor) | `details` keys, all required unless marked |
 |---|---|---|
@@ -1654,10 +1699,33 @@ The DPDP Act 2023 requires that a person's data is erased once they ask, except 
 - User receives confirmation: 'Your account will be fully deleted within 24 hours.'
 - Nightly purge job (01:00 IST), for every user with `deleted_at < NOW() - INTERVAL '24 hours' AND purged_at IS NULL`, in one transaction per user:
   1. **Wait if money is unsettled.** If the user has a session in `EXECUTION`, skip this user tonight; the Healer resolves such sessions within minutes to hours (FTS §6–7). Everything else about the person is already inaccessible because every query filters `deleted_at IS NULL`.
-  2. **Delete personal child rows, by name:** `device_registry` (push tokens), `family_relationships` (both directions), `proxy_assignments` (as proxy and as managed), `consent_handles`, terminal `supervisor_sessions` that no `resource_lock` row references, `offline_task_queue` rows in a terminal status, and the user's rows in each module schema through that module's `purge_user(family_id, user_id)` SDK hook (Module Registry v1.2 §6.7).
-  3. **Keep, because they are evidence and hold no personal data beyond the UUID:** `audit_log` rows (append-only, 7 years, NFR §5); `consent_records` rows where this user is subject, parent, proxy or re-confirmer (proof of what was consented to and by whom; `granted_scope` is reset to `'{}'`); `resource_lock` history (7 days); `family_module_activations.activated_by`.
+  2. **Delete personal child rows, by name:** `device_registry` (push tokens), `family_relationships` (both directions), `proxy_assignments` (as proxy and as managed), terminal `supervisor_sessions` that no `resource_lock` row references, `offline_task_queue` rows in a terminal status, and the user's rows in each module schema through that module's `purge_user(family_id, user_id)` SDK hook (Module Registry §6.7).
+  3. **Keep the evidence, emptied of personal data:** `audit_log` rows (append-only, 7 years, NFR §5); `consent_records` rows where this user is subject, parent, proxy or re-confirmer (proof of what was consented to and by whom); `consent_handles` rows, erased in place; `resource_lock` history (7 days); `family_module_activations.activated_by`. Two statements do the emptying (v1.5):
+     - `granted_scope` becomes `'{}'` only on records whose **subject** is this user. A record this user granted as a parent or proxy belongs to somebody who is still here, and their scope is needed at the next CONSENT_REVERIFY.
+     - A handle cannot be deleted: `consent_records.consent_handle_id` references it, and `enforce_dpi_handle` (§3.12) rightly refuses to set that column to NULL. So its content is erased and the row stays. A handle whose provider has not yet acknowledged the revocation is left for a later night, because the retry needs the external id; the `CONSENT_REVOKE` task ends after at most 48 hours, and the same statement, which runs every night for all purged users, then erases it.
   4. **Empty the `users` row in place:** `display_name = 'Deleted user'`, `phone_number = NULL`, `email = NULL`, `preferred_language = 'en'`, `verification_status = 'unverified'`, `shadow_node = FALSE`, `shadow_expires_at = NULL`, `purged_at = NOW()`. `role`, `is_child`, `family_id` and the timestamps stay (a role is not personal data once nothing else is attached). The row is now a placeholder: a UUID that old records can point at and that identifies nobody.
   5. Append `DATA_DELETION_COMPLETED` (actor SYSTEM_ACTOR_UUID, `details = {"user_id": ...}`) in the same transaction.
+
+```sql
+-- Step 3a, inside the user's purge transaction. $1 = family_id, $2 = the user being purged
+UPDATE consent_records SET granted_scope = '{}'
+WHERE family_id = $1 AND user_id = $2 AND granted_scope <> '{}';
+
+-- Step 3b, inside the same transaction, and once more every night over all purged users of the family
+-- ($2 = any purged user). Afterwards nothing the provider issued is left in the row.
+UPDATE consent_handles h
+SET external_consent_id = 'erased:' || h.consent_id::text, data_scope = '{}',
+    status = CASE WHEN h.status = 'expired' THEN 'expired' ELSE 'revoked' END,
+    revoked_at = CASE WHEN h.status = 'expired' THEN h.revoked_at ELSE COALESCE(h.revoked_at, NOW()) END,
+    last_fetched_at = NULL, fetch_count_today = 0, revalidation_required = FALSE, erased_at = NOW()
+WHERE h.family_id = $1 AND h.user_id = $2 AND h.erased_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM offline_task_queue t
+                  WHERE t.family_id = h.family_id AND t.task_type = 'CONSENT_REVOKE'
+                    AND t.status IN ('pending','processing')
+                    AND t.payload->>'consent_handle_id' = h.consent_id::text);
+```
+
+- Required tests (v1.5), each run through COMMIT: (a) the **subject** of a DPI consent is purged: record and handle rows exist, both scopes are `'{}'`, no column holds the old external id; (b) only the **granting proxy** is purged: the dependant's record keeps its scope, status and handle; (c) a pending `CONSENT_REVOKE` task delays the handle's erasure and nothing else, and the next run after it ends erases the handle.
 - A placeholder never reappears: every family-facing query already filters `deleted_at IS NULL`, the cardinality counts ignore it, and its phone number is free for reuse because the unique index covers non-NULL values only.
 - Family dissolution (last admin deleted with no successor, §4.1): every member is purged as above, then the `families` row is emptied the same way (`family_name = 'Deleted family'`, `deleted_at` set). The family's audit chain and its `audit_chain_heads` row stay until audit retention ends; removing them is an operator procedure outside the application, because no application role can delete audit rows.
 - What this is not: it is not "soft delete forever". After step 4 there is no column anywhere in `core` or a module schema that holds the person's name, number, address, health, finance or document data. The threat model (WP-42) reviews this list against every table.
@@ -1665,8 +1733,8 @@ The DPDP Act 2023 requires that a person's data is erased once they ask, except 
 ### 7.2 Hash Chain Integrity Verification Schedule
 
 The audit log hash chain must be verified on a regular schedule to detect tampering early:
-- Daily: Verify hash chain for all families with write activity in the last 24 hours.
-- Weekly: Full verification sweep of all families.
+- Daily: Verify hash chain and head (Q12), and the columns the hash does not cover (§3.6), for all families with write activity in the last 24 hours. The job selects families by `audit_chain_heads.updated_at` **or** the newest `audit_log.timestamp`, so a family whose newest rows were removed is not skipped.
+- Weekly: Full verification sweep of all families, including those with no entries.
 - On demand: Admin can trigger a verification from the dashboard (HASH_CHAIN_VERIFIED action is logged upon success).
 - Alert threshold: Any hash mismatch triggers a P0 alert to the engineering team and the affected family's admin.
 
@@ -1737,22 +1805,25 @@ INSERT INTO families (family_id, family_name, subscription_tier)
 VALUES ('a0000000-0000-4000-8000-000000000001', 'Sharma Family', 'pro');
 
 -- 2. Create users
+-- v1.5: the phone numbers cannot belong to anyone. In India 0 is the trunk prefix, so no subscriber number
+-- starts with it; the values keep the E.164 shape (+91 and ten digits). A sign-up form that insists on a real
+-- mobile number must reject them, and tests of that form make their own input.
 INSERT INTO users (user_id, family_id, phone_number, display_name, role, verification_status, is_child) VALUES
   -- Admin: Ravi Sharma
   ('b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000001',
-   '+919876543210', 'Ravi Sharma', 'admin', 'kyc_verified', FALSE),
+   '+910000000001', 'Ravi Sharma', 'admin', 'kyc_verified', FALSE),
   -- Member (spouse): Priya Sharma
   ('b0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000001',
-   '+919876543211', 'Priya Sharma', 'member', 'otp_verified', FALSE),
+   '+910000000002', 'Priya Sharma', 'member', 'otp_verified', FALSE),
   -- Minor: Arjun (17 years old)
   ('b0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000001',
-   '+919876543212', 'Arjun Sharma', 'minor', 'otp_verified', TRUE),
+   '+910000000003', 'Arjun Sharma', 'minor', 'otp_verified', TRUE),
   -- Managed profile: Nani (Ravi's mother, no phone). An adult: is_child FALSE.
   ('b0000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000001',
    NULL, 'Nani (Savitri Sharma)', 'managed', 'unverified', FALSE),
   -- Staff: Ramesh (driver)
   ('b0000000-0000-4000-8000-000000000005', 'a0000000-0000-4000-8000-000000000001',
-   '+919876543213', 'Ramesh Kumar', 'staff', 'otp_verified', FALSE);
+   '+910000000004', 'Ramesh Kumar', 'staff', 'otp_verified', FALSE);
 -- Tests that need a managed CHILD (an infant: role 'managed', is_child TRUE, proxies = the parents) create
 -- one in their own fixture; the canonical family stays at five people.
 
@@ -1843,7 +1914,7 @@ alembic downgrade -1
 
 When engineers implement module-specific tables (finance_transactions, health_records, etc.), they must follow these conventions for consistency:
 - Always include family_id UUID NOT NULL REFERENCES families(family_id) ON DELETE CASCADE.
-- Always include user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE (the user who owns or triggered the record). **Exception (v1.4): family-level tables.** A table whose row describes the family, not a person, is keyed by `family_id` alone and carries no `user_id` and no `deleted_at`. The standard case is `<module_id>.family_settings`: one row per family, PRIMARY KEY `family_id`, one typed column per setting with a CHECK for its bounds, `settings_version INTEGER NOT NULL DEFAULT 1` incremented on every change, `updated_by UUID REFERENCES core.users(user_id)`, `updated_at`. No row means every setting is at its shipped default. There is no generic key-value settings table and no kernel settings service (Module Registry v1.2 §6.6 has the behavioural rules).
+- Always include user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE (the user who owns or triggered the record). **Exception (v1.4): family-level tables.** A table whose row describes the family, not a person, is keyed by `family_id` alone and carries no `user_id` and no `deleted_at`. The standard case is `<module_id>.family_settings`: one row per family, PRIMARY KEY `family_id`, one typed column per setting with a CHECK for its bounds, `settings_version INTEGER NOT NULL DEFAULT 1` incremented on every change, `updated_by UUID REFERENCES core.users(user_id)`, `updated_at`. No row means every setting is at its shipped default. There is no generic key-value settings table and no kernel settings service (Module Registry v1.3 §6.6 has the behavioural rules).
 - Always include created_at TIMESTAMPTZ NOT NULL DEFAULT NOW() and updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW().
 - Always include deleted_at TIMESTAMPTZ for soft-delete support.
 - Always create an index on (family_id, created_at DESC) as the primary access pattern.
@@ -1851,7 +1922,43 @@ When engineers implement module-specific tables (finance_transactions, health_re
 
 ### 9.4 v1.3 Change Summary & Migration Plan
 
-No database has been created yet, so `V001__initial_schema` is authored directly from this version; there is no v1.2.1 → v1.3 migration script. The Alembic revision must create, in this order: extension pgcrypto; schema `core`; tables §3.1–3.9 and §3.11–3.16; the trigger function and triggers of §3.10; the views of §3.17; the functions of §3.18; the seeds of §8 (SYSTEM family/actor and role_module_permissions in every environment, the Sharma family only in dev and test). v1.4 corrections to that order: `consent_ui_disclosures` (§3.13) is created before `consent_records` (§3.12) because of the composite foreign key; `audit_chain_heads` and the role `familylifeos_audit_owner` come with §3.18; module activations are a post-registration fixture, not a migration seed (§8 item 6). WP-18 is not done until `alembic upgrade head` plus the seeds run clean on an empty PostgreSQL 15.
+No database has been created yet, so `V001__initial_schema` is authored directly from this version; there is no v1.2.1 → v1.3 migration script. The Alembic revision must create, in this order: extension pgcrypto; schema `core`; tables §3.1–3.9 and §3.11–3.16; the trigger function and triggers of §3.10; the views of §3.17; the functions of §3.18; the seeds of §8 (SYSTEM family/actor and role_module_permissions in every environment, the Sharma family only in dev and test). v1.4 corrections to that order: `consent_ui_disclosures` (§3.13) is created before `consent_records` (§3.12) because of the composite foreign key; `audit_chain_heads` and the role `familylifeos_audit_owner` come with §3.18; module activations are a post-registration fixture, not a migration seed (§8 item 6). WP-18 is not done until `alembic upgrade head` plus the seeds run clean on an empty PostgreSQL 15, **as a migration role that is not a superuser** (v1.5).
+
+**Audit roles and ownership (v1.5).** AWS RDS gives no superuser, and PostgreSQL lets anyone else hand over a function only if they own it, are a member of the new owner role, and the new owner has CREATE on the schema (PostgreSQL 15 documentation, ALTER FUNCTION). The migration takes both rights for the length of one transaction and gives them back. The migration role needs CREATEROLE and owns schema `core`. Run after §3.18; safe to run again on a second database of the same server:
+```sql
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'familylifeos_audit_owner') THEN
+    CREATE ROLE familylifeos_audit_owner NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'familylifeos_audit_verifier') THEN
+    CREATE ROLE familylifeos_audit_verifier NOLOGIN;   -- granted to the verification job's own login only
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'familylifeos_app') THEN
+    CREATE ROLE familylifeos_app NOLOGIN;              -- the deployment adds LOGIN and the password
+  END IF;
+END $$;
+
+BEGIN;
+GRANT USAGE ON SCHEMA core TO familylifeos_audit_owner, familylifeos_audit_verifier, familylifeos_app;
+GRANT SELECT, INSERT ON core.audit_log TO familylifeos_audit_owner;               -- no UPDATE, no DELETE
+GRANT SELECT, INSERT, UPDATE ON core.audit_chain_heads TO familylifeos_audit_owner;
+GRANT SELECT ON core.families, core.audit_log, core.audit_chain_heads TO familylifeos_audit_verifier;
+GRANT SELECT ON core.audit_log TO familylifeos_app;                               -- the activity feed (Q8)
+GRANT EXECUTE ON FUNCTION core.fn_lock_audit_tail(UUID) TO familylifeos_app;
+GRANT EXECUTE ON FUNCTION core.fn_append_audit(UUID,UUID,UUID,VARCHAR,JSONB,VARCHAR,VARCHAR,VARCHAR,TIMESTAMPTZ)
+  TO familylifeos_app;
+
+GRANT familylifeos_audit_owner TO CURRENT_USER;
+GRANT CREATE ON SCHEMA core TO familylifeos_audit_owner;
+ALTER FUNCTION core.fn_lock_audit_tail(UUID) OWNER TO familylifeos_audit_owner;
+ALTER FUNCTION core.fn_append_audit(UUID,UUID,UUID,VARCHAR,JSONB,VARCHAR,VARCHAR,VARCHAR,TIMESTAMPTZ)
+  OWNER TO familylifeos_audit_owner;
+REVOKE CREATE ON SCHEMA core FROM familylifeos_audit_owner;
+REVOKE familylifeos_audit_owner FROM CURRENT_USER;
+COMMIT;
+```
+
+A later migration that replaces one of the functions, or grants EXECUTE to a new module role, no longer owns them: it takes the same membership in its own transaction and gives it back. Test, as a non-superuser: the block runs; both functions belong to `familylifeos_audit_owner`; that role has no CREATE on `core` and no UPDATE or DELETE on `audit_log`; the migration role cannot act as it afterwards; and the application role can append.
 
 | # | Change | Where | Origin |
 |---|---|---|---|
@@ -1897,7 +2004,24 @@ Still no database, so these are edits to what V001 will contain, not migrations.
 | 32 | `GRANT USAGE ON SCHEMA core` to module roles | §3.17 | #9 f12 |
 | 33 | Family-level table convention (`<module>.family_settings`) | §9.3 | #9 f10; #10 settings recommendation |
 
-Finding #10 f17 (date of birth and the DigiLocker purpose) and findings f8–f9 (proxy grant flows) are Consent Manager changes: CM v1.4 §3.2 and §2.6. Dependent documents updated in the same pull request: Consent Manager v1.4, Module Registry v1.2, Financial Transaction Safety v1.3, AGENTS.md invariants 7, 12, 17, 19 and 22.
+Finding #10 f17 (date of birth and the DigiLocker purpose) and findings f8–f9 (proxy grant flows) are Consent Manager changes: CM v1.5 §3.2 and §2.6. Dependent documents updated in the same pull request: Consent Manager, Module Registry, Financial Transaction Safety, AGENTS.md invariants 7, 12, 17, 19 and 22.
+
+### 9.6 v1.5 Change Summary
+
+Still no database, so these too are edits to what V001 will contain. "PR #30 f2" is finding 2 of Codex's targeted re-review of 2026-12-29.
+
+| # | Change | Where | Origin |
+|---|---|---|---|
+| 34 | `supervisor_sessions.execution_started_at` with a CHECK and an index for the zombie sweep | §3.7 | PR #30 f1; FTS v1.4 §4.2, §6.4 |
+| 35 | Consent handles are erased in place (`erased_at`, `chk_erased_handle`), not deleted; `granted_scope` emptied for the subject only | §3.5, §7.1 | PR #30 f2 |
+| 36 | Lock order names the queue task row; a writer re-reads state after waiting | §3.18 | PR #30 f3; FTS v1.4 §4.7 |
+| 37 | Audit roles and function ownership as an executable block for a non-superuser | §3.18, §9.4 | PR #30 f5 |
+| 38 | Q12 compares the chain with its head in one snapshot, as a verifier role | Q12, §7.2, §9.4 | PR #30 f6 |
+| 39 | Limits of the hash stated, with checks for the columns it leaves out; floats rejected in `details` | §3.6, §6.1 | PR #30 f7 |
+| 40 | Seed phone numbers that cannot be dialled | §8 | PR #30 f8 |
+| 41 | Task types `CONSENT_REVOKE` and `MODULE_HOOK` | §3.9 | Found while applying f2 |
+
+Dependent documents updated in the same pull request: Consent Manager v1.5, Module Registry v1.3, Financial Transaction Safety v1.4, AGENTS.md invariants 13, 16, 17, 19, 22 and 24.
 
 ## 10. Open Issues & Q&A
 
