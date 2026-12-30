@@ -1,6 +1,6 @@
 # Tech Spec: Module Registry & Agent Communication Contract
 
-> **Status:** v1.2 — REVISION IN REVIEW (Codex round-2 findings applied; freezes after Codex's targeted re-review), Phase 1 · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-09-21
+> **Status:** v1.3 — REVISION IN REVIEW (Codex's targeted re-review findings applied; freezes when Codex confirms them), Phase 1 · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
 
 **Purpose:** To define the contract that makes any FamilyLifeOS module implementable: the module manifest schema, the Supervisor→Worker dispatch envelope, the Core vs. Service tier rules, and the isolation model. This document is the last Priority 0 specification of the Phase 1 Build Gate.
 
@@ -11,16 +11,17 @@
 | v1.0 | 2026-07-03 | Initial specification: manifest schema, dispatch envelope v1.0, tier rules, isolation model, registration flow, error taxonomy. | Shantanu Chaudhary |
 | v1.1 | 2026-09-17 | Review round 1 (see §13). Seven fixes: (1) `MOD_EXECUTION_UNCONFIRMED` no longer moves the session to FAILED — it stays in EXECUTION so the Healer's zombie sweep (FTS §6.4) can find it (§6.3, §9, §10); (2) `requires_consent_providers` narrowed to real consent providers (aa, abha, digilocker, ondc); BBPS and Bhashini are DPI providers, not consent providers (§4.1, §4.2, §10); (3) PAY_BILL example sets `biometric_required_above_paise: 0` — every BBPS bill payment needs biometric approval (FTS §2.2 G4); (4) audit writes go through the two-function protocol `fn_lock_audit_tail` / `fn_append_audit` with the hash computed in application code (Data Model v1.3 §3.18) instead of an undefined single function (§7.2, §10); (5) resource lock is the `core.resource_lock` table (Data Model v1.3 §3.11) (§7.3); (6) registry DDL and the four kernel views now have a single source in Data Model v1.3 §3.14–3.17; OI-2 closed; (7) cross-references updated to the current document versions; Master Context and NFR back-annotations recorded. | Shantanu Chaudhary (with Claude Code) |
 | v1.2 | 2026-09-21 | Review round 2 by Codex (issue #9, 12 findings; see §13) plus the module-side consequences of its PRD reviews. (1) The kernel owns Phase 1 and Phase 2 of a payment; modules never write the payment audit rows or the session (§6.3, §6.7, §10). (2) `phase: prepare \| execute` in the envelope; only `execute` can end a mutating session (§6.2, §6.3). (3) After the EXECUTION commit, a missing, invalid or late response keeps the session in EXECUTION for the Healer (§6.5, §9). (4) Idempotency ledger has states `pending` and `final`, a row lock for concurrent duplicates, and a kernel-authorised same-key resubmission (§6.4). (5) Consent is resolved per intent by exact purpose and subject: new manifest field `requires_consent_purposes`; the envelope carries consent record references (§4.1, §6.2, §7.3). (6) Boot failures propagate to dependents at every stage and routes are published only for the final ready set (§8.1). (7) Semantic manifest validation, `envelope_versions`, identifier lengths (§4.1, §4.3). (8) `needs_data` response status; voice/Bhashini path is kernel-orchestrated (§3.2, §6.3). (9) Module breaker counts only availability failures (§6.5). (10) Family settings and scheduled jobs: bounded SDK contracts, new manifest field `scheduled_jobs` (§6.6). (11) Read-path latency budget under one deadline (§6.5). (12) `USAGE` on schema core; five kernel views (§7.2). Also: kernel-called module hooks `reconcile`, `purge_user`, `on_role_changed` (§6.7); `MOD_DOMAIN_REJECTED` with a registered `domain_code` for business refusals (§9). | Shantanu Chaudhary (with Claude Code; review by Codex) |
+| v1.3 | 2026-12-30 | Codex's targeted re-review (PR #30 findings 1 and 2; PR #22 finding 2; PR #25 finding 3). (1) The **fence** (§6.4): the kernel proves that a payment was not sent by inserting a final `not_executed` ledger row itself. Reading "no row yet" proved nothing while transaction A could still commit. `ledger_state` is removed. (2) `recovery` with an unseen key takes the normal path, transaction A and its reservations included (§6.4). (3) `recovery.not_after`, and the Gateway's last check before a BBPS payment leaves (§6.2). (4) `reconcile` defines what happens when no ledger row exists (§6.7). (5) New hook `authorize_content`: a content reference is authorised again when it is used, by the module that owns the document (§6.3, §6.7). | Shantanu Chaudhary (with Claude Code; review by Codex) |
 
 **Cross-references (authoritative, do not duplicate):**
 
 | Document | What this spec defers to it |
 |---|---|
 | Master_Context v2.1 | Module list (Eight Pillars), phase prioritization, communication protocol baseline (§3.4, now annotated for the Phase 1 monolith), DPI risk profiles |
-| Data Model v1.4 | Core tables incl. `resource_lock` (§3.11), registry tables (§3.14–3.15), role permissions and kernel views (§3.16–3.17), audit write functions (§3.18), action codes (§6), module table convention (§9.3) |
+| Data Model v1.5 | Core tables incl. `resource_lock` (§3.11), registry tables (§3.14–3.15), role permissions and kernel views (§3.16–3.17), audit write functions (§3.18), action codes (§6), module table convention (§9.3) |
 | Tech_Spec_Supervisor_State_Machine v2.1 | FSM states, automation tiers, TTL policy, idempotency key lifecycle |
-| Tech_Spec_Financial_Transaction_Safety v1.2 (frozen) | Two-phase commit (payment + audit), zombie detection, Healer recovery, gates G1–G5 |
-| Tech_Spec_Consent_Manager v1.2 (frozen) | Consent handle lifecycle, purpose registry, CONSENT_REVERIFY semantics, revocation propagation |
+| Tech_Spec_Financial_Transaction_Safety v1.4 | Two-phase commit (payment + audit), closing transaction (§4.7), zombie detection, Healer recovery, resubmission gate (§6.4.1), gates G1–G5 |
+| Tech_Spec_Consent_Manager v1.5 | Consent handle lifecycle, purpose registry, CONSENT_REVERIFY semantics, revocation propagation |
 | Runbook_DPI_Rate_Limits v1.2 (frozen) | Per-provider rate limits, request coalescing, DPI-level circuit breakers, backoff-with-jitter sequences |
 | PRD_FamilyLifeOS_Core v2.2 | Roles, scenarios, shared system services, conflict-resolution matrix |
 
@@ -526,7 +527,8 @@ Field rules:
 | `request_id` | Unique per dispatch attempt (new UUID on every retry). For logging/tracing only. |
 | `idempotency_key` | **Required iff the intent is `mutating: true`.** Generated at INTENT_ANALYSIS, persisted in `supervisor_sessions.idempotency_key` before dispatch (FSM spec §4). Stable across retries. Absent for read intents. |
 | `phase` (v1.2) | `prepare` or `execute`. **Read intents** are always `execute`. A **mutating** intent is dispatched as `prepare` any number of times during REASONING (fetch the bill, force the live balance check of FTS gate G3, compute what will be shown for approval) and as `execute` exactly once per attempt, only after every gate has passed and the kernel's Phase 1 COMMIT has put the session in EXECUTION. In `prepare` the module MUST NOT call any mutating provider operation, MUST NOT touch the idempotency ledger, and its `success` means "ready for approval", never "done" (§6.3). The DPI Gateway refuses a mutating provider operation (BBPS payment, ONDC confirm) from a dispatch whose phase is not `execute`. |
-| `recovery` (v1.2) | Null except on a Healer-ordered same-key resubmission: `{"mode": "resubmit", "reason": "provider_not_found"}`. Only the kernel sets it, only after the provider's status API answered NOT_FOUND inside the provider's idempotency window (FTS §6.4). It is what permits a module to call the provider again for a ledger row that is `pending` (§6.4). |
+| `recovery` (v1.2) | Null except on a Healer-ordered same-key resubmission: `{"mode": "resubmit", "reason": "provider_not_found", "not_after": "<timestamp>"}`. Only the kernel sets it, only after the resubmission gate (FTS §6.4.1) has passed for this very dispatch. It is what permits a module to call the provider again for a ledger row that is `pending` (§6.4). `not_after` (v1.3) is the end of the provider's idempotency window less our margin. |
+| Last check before money leaves (v1.3) | Immediately before it writes a BBPS payment request to the socket, the **DPI Gateway** refuses when `deadline_at` has passed, when `recovery.not_after` has passed, or when the `reverified_at` of the balance consent is more than 60 seconds old. It reads the clock itself; it does not trust an earlier check. A refusal here is a definite "nothing was sent by this dispatch" (§6.4 rule 4). |
 | `session_id` | FK to `supervisor_sessions`. Lets the module correlate with the resource lock the Supervisor holds. Modules never write to this table. |
 | `actor.acting_as` | Non-null when a proxy acts for a managed profile: `{"managed_user_id": "...", "proxy_assignment_id": "..."}`. The Supervisor has already validated the proxy assignment; the module records `PROXY_ACTION` semantics in its audit events. |
 | `intent.automation_tier` | The tier this dispatch runs at. Supervisor guarantees `tier ≤ manifest ceiling` and that Level ≥1 approval gates already passed. Modules MUST NOT re-prompt the user. |
@@ -581,9 +583,9 @@ Field rules:
 |---|---|
 | `result.display_key` | i18n message key, not prose. The Kernel's Translation service renders it in the user's Bhashini locale. Modules never hardcode user-facing strings. |
 | `side_effects` | **Mandatory and exhaustive for mutating intents.** Every external call that may have committed money or state must appear, with `state` ∈ `executed_confirmed` \| `executed_unconfirmed` \| `not_executed`. Any `executed_unconfirmed` entry is what the Healer (Financial Transaction Safety spec) polls and repairs. A mutating response with an empty `side_effects` array asserts "I touched nothing external" — and the module is accountable to that assertion in forensic review. |
-| `audit_events` | Kernel-persisted supplementary events only. **Payment outcomes do NOT go here, and since v1.2 the module does not write them either:** `BILL_PAYMENT_INITIATED`, `_EXECUTED`, `_FAILED` and the Healer codes are written by the **kernel**, in the Phase 1 and Phase 2 transactions that also move the session (FTS §4.2–4.3; §6.7 below). v1.1 had the module write the payment audit row next to its own state change and return before the session moved; FTS requires audit row and session update in one transaction, and a crash between the two left an audited, successful payment sitting in EXECUTION for the Healer to audit a second time. A module still writes, through `AuditClient` inside its own transaction, the audit rows for its **own** registered codes (Data Model v1.4 §6.1: settings changes, document links, medication events). |
+| `audit_events` | Kernel-persisted supplementary events only. **Payment outcomes do NOT go here, and since v1.2 the module does not write them either:** `BILL_PAYMENT_INITIATED`, `_EXECUTED`, `_FAILED` and the Healer codes are written by the **kernel**, in the Phase 1 and Phase 2 transactions that also move the session (FTS §4.2–4.3; §6.7 below). v1.1 had the module write the payment audit row next to its own state change and return before the session moved; FTS requires audit row and session update in one transaction, and a crash between the two left an audited, successful payment sitting in EXECUTION for the Healer to audit a second time. A module still writes, through `AuditClient` inside its own transaction, the audit rows for its **own** registered codes (Data Model v1.5 §6.1: settings changes, document links, medication events). |
 | `cache_metadata` | Required for read intents that serve cached DPI data: `{fetched_at, source_api, expires_at}` per the TTL policy (FSM spec §3). The Supervisor uses it for stale-data warnings and hard stops. |
-| `result.data` content references (v1.2) | The envelope is JSON; document bytes, PDFs and streams never travel in it. A module that wants the client to see content returns `result.data.content_ref` = `{provider, document_id, consent_record_id}`; the kernel's content endpoint resolves it through the DPI Gateway, re-checks RBAC, public surface and consent for the requesting device, and streams to the PWA. The module never holds the bytes. |
+| `result.data` content references (v1.2) | The envelope is JSON; document bytes, PDFs and streams never travel in it. A module that wants the client to see content returns `result.data.content_ref` = `{provider, document_id, consent_record_id}`; the kernel's content endpoint resolves it through the DPI Gateway, re-checks RBAC, public surface and consent for the requesting device, and streams to the PWA. The module never holds the bytes. **v1.3:** those kernel checks cannot see a rule that lives in the module, such as "this document is hidden from members" or "this link was removed". So the reference is a pointer, not a permission. The kernel keeps it server-side and gives the client an opaque id bound to the family, actor and device, valid for 5 minutes. On **every** use the content endpoint calls the module's `authorize_content` (§6.7) before the Gateway fetch, and once more before the first byte is streamed. Anything but an explicit `allow` means no fetch and no bytes. |
 | `metrics.handler_ms` | Module-side wall time excluding DPI wait. Compared against manifest `p95_handler_ms` in observability dashboards. |
 
 ### 6.4 Idempotency behavior (module side)
@@ -604,10 +606,10 @@ CHECK ((state = 'final') = (response_envelope IS NOT NULL))
 
 | On `execute` with key K | The module does |
 |---|---|
-| K unseen | Transaction A: INSERT ledger (K, `pending`) + business row `INITIATED`; COMMIT. **Then** the provider call with K. Then transaction B: business row → outcome, ledger → `final` with the response envelope; COMMIT. Return the envelope. |
+| K unseen, with or without `recovery` (v1.3) | Transaction A: INSERT ledger (K, `pending`) + business row `INITIATED`; COMMIT. **Then** the provider call with K. Then transaction B: business row → outcome, ledger → `final` with the response envelope; COMMIT. Return the envelope. Everything transaction A normally does, it does here: a resubmission after a crash that came before transaction A has reserved nothing yet, so it takes its one reservation now (Finance: the daily total). If a business rule refuses inside transaction A, that transaction rolls back, nothing is sent, and the module returns `MOD_DOMAIN_REJECTED` with `not_executed`. |
 | K is `final` | Return the stored envelope, with `request_id` replaced by the current request's and `replayed: true` added. This includes stored terminal failures: a terminal failure is a result. No provider call. |
 | K is `pending`, `recovery` is null | The outcome is unknown and this dispatch has no authority to find out. Return `failure` / `MOD_EXECUTION_UNCONFIRMED` with `side_effects: [{state: "executed_unconfirmed"}]`. No provider call. (A Supervisor retry after a lost response lands here.) |
-| K is `pending`, `recovery.mode == "resubmit"` | The kernel has established NOT_FOUND at the provider. Call the provider **with K** (the provider's own idempotency makes this safe even if its status API was lagging), then transaction B as above. |
+| K is `pending`, `recovery.mode == "resubmit"` | The kernel has established NOT_FOUND at the provider. Call the provider **with K** (the provider's own idempotency makes this safe even if its status API was lagging), then transaction B as above. Transaction A is **not** repeated: its reservation already stands. |
 | Two dispatches with K at once | Every path above starts with `SELECT … FROM ledger WHERE idempotency_key = K FOR UPDATE` inside its first transaction (or the INSERT, whose unique violation sends the loser to that SELECT). The loser waits, then sees the winner's state. |
 
 Rules:
@@ -615,6 +617,31 @@ Rules:
 1. **Never store an unconfirmed outcome as `final`.** A timeout leaves the row `pending`. Only a provider answer (success or definite failure), or `reconcile()` (§6.7), finalises it.
 2. `final` is written once. A second attempt to finalise with a different outcome raises and alerts; it is never silently overwritten.
 3. Never garbage-collect ledger rows younger than 7 days (covers the BBPS 48-hour async-settlement window with margin; full retention policy per Financial Transaction Safety spec); never collect a `pending` row at all.
+4. **A Gateway refusal before sending (v1.3)** on a *first* dispatch (`recovery` null) is a definite failure: the module finalises the row as `not_executed` and releases what transaction A reserved. On a *resubmission* it proves only that this attempt sent nothing; an earlier attempt may have. The row stays `pending` and the module returns `MOD_EXECUTION_UNCONFIRMED`.
+
+**The fence (v1.3).** The kernel sometimes needs to know that a module *will never* call the provider for K: before it moves a session from EXECUTION to FAILED without a provider's answer. v1.2 looked for a ledger row and took "none" as proof. It is not. Transaction A may be waiting at its COMMIT, become visible a moment later, and be followed by the provider call, while the session already says FAILED and the biller is free for a second payment.
+
+```sql
+-- SDK method fence(idempotency_key, family_id, reason), run as the module's role in its own NEW transaction
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+INSERT INTO finance.idempotency_ledger (idempotency_key, family_id, state, response_envelope, finalised_at)
+VALUES ($1, $2, 'final', $3 /* synthesised envelope: failure, side_effects not_executed */, NOW());
+COMMIT;
+```
+
+The primary key does the work. If transaction A has inserted K and not yet finished, this INSERT **waits** for it:
+
+| What happens to the INSERT | Meaning | The kernel does |
+|---|---|---|
+| It succeeds, and COMMIT succeeds | K is taken by a final row. Transaction A can never commit, so by rule "transaction A commits, **then** the provider call" no call can follow | Closes the session as FAILED (FTS §4.7) |
+| Unique violation, existing row `final` | The module has its answer already | Uses the stored envelope |
+| Unique violation, existing row `pending` | Transaction A committed; the provider may have been called | Unknown. Session stays in EXECUTION |
+| Lock timeout, lost connection, any other error | Nothing is known | Unknown. Session stays in EXECUTION |
+
+A module must therefore never call a mutating provider operation before transaction A's COMMIT has **returned successfully**. A COMMIT whose result was lost counts as not returned.
+
+**Required tests:** hold transaction A just before COMMIT, cancel the dispatch, start the fence: it waits; release A so that it commits: the fence reports `pending`, the session stays in EXECUTION. Same start, A rolls back: the fence wins and the session goes to FAILED with zero provider calls. The fence first, then a late transaction A: A fails on the primary key, zero provider calls. Fence timeout: the session stays in EXECUTION.
 
 ### 6.5 Timeouts, retries, circuit breakers (Supervisor side)
 
@@ -629,7 +656,7 @@ Rules:
 
 **Note on the 3-vs-5 discrepancy:** NFR v2.1 states "DPI circuit breakers: 3 failures → 30min"; Master Context §3.4 states 5 failures for module disablement. These are **different breakers at different layers** and both stand: the DPI Gateway trips at 3 consecutive provider failures (protecting rate budgets and the provider relationship), the module breaker trips at 5 (a module can fail for non-DPI reasons). Annotated in NFR v2.2 §3 and PRD Core v2.2 §4.6 on 2026-09-17.
 
-**After the EXECUTION commit, no response means "unknown", never "failed" (v1.2).** Once the kernel's Phase 1 COMMIT has put a session in EXECUTION and the `execute` dispatch has started, the SDK wrapper treats every outcome that is not a valid envelope as *outcome unknown*: an unhandled exception in the module, a cancelled task, `deadline_at` passing, a response that fails envelope validation, a `failure` whose `side_effects` do not prove `not_executed` for every external call. In all of these the session **stays in EXECUTION**, the resource lock stays held, the user sees "payment status being confirmed", and the Healer resolves it (FTS §6.4). The original error is kept for operators in `session_notes` (code only) and in the structured log (detail). `MOD_INTERNAL` → FAILED applies only when the wrapper can prove the module never reached its provider call: the module raised before transaction A of §6.4 committed (no ledger row for the key), which the wrapper checks through the module's `ledger_state(idempotency_key)` SDK method; if that check itself fails, the answer is again *unknown*.
+**After the EXECUTION commit, no response means "unknown", never "failed" (v1.2).** Once the kernel's Phase 1 COMMIT has put a session in EXECUTION and the `execute` dispatch has started, the SDK wrapper treats every outcome that is not a valid envelope as *outcome unknown*: an unhandled exception in the module, a cancelled task, `deadline_at` passing, a response that fails envelope validation, a `failure` whose `side_effects` do not prove `not_executed` for every external call. In all of these the session **stays in EXECUTION**, the resource lock stays held, the user sees "payment status being confirmed", and the Healer resolves it (FTS §6.4). The original error is kept for operators in `session_notes` (code only) and in the structured log (detail). An error → FAILED applies only when it is **proven** that the module never reached its provider call and never will. The proof is the fence of §6.4 (v1.3), and it is needed for every such exit, a well-formed `failure` that claims `not_executed` included; for a failure the module has already finalised, the fence simply finds the final row. If the fence does not win or find a final row, the answer is again *unknown*. The user's session therefore closes at once when the module failed early, and waits for the Healer in every other case.
 
 **Breaker-open behavior:** dispatch to an OPEN module returns `MOD_UNAVAILABLE` immediately and the Supervisor invokes the graceful-degradation script for that domain (Master Context §4.7) — e.g., Finance OPEN → queue payment intents to `offline_task_queue`, notify user via WhatsApp on recovery.
 
@@ -637,10 +664,10 @@ Rules:
 
 The three Phase 1 PRDs all need per-family settings and two of them need timers. Both get a small, bounded contract; neither gets a framework.
 
-**Settings.** Each module that has settings owns a typed table `<module_id>.family_settings` (Data Model v1.4 §9.3: one row per family, one column per setting with a CHECK for its bounds, `settings_version`). No row = shipped defaults. There is no kernel settings service and no key-value table.
+**Settings.** Each module that has settings owns a typed table `<module_id>.family_settings` (Data Model v1.5 §9.3: one row per family, one column per setting with a CHECK for its bounds, `settings_version`). No row = shipped defaults. There is no kernel settings service and no key-value table.
 
 - Every setting is declared in the module's PRD with: default, bounds, who may change it, and whether a change **loosens** or **tightens**. A change is a mutating intent of the module (`SET_<MODULE>_SETTING` family), so RBAC, the envelope and the ledger apply as to any other mutation.
-- The write is one transaction in the module's schema: `UPDATE … SET <col> = $new, settings_version = settings_version + 1 WHERE family_id = $1 AND settings_version = $expected` (0 rows → re-read and refuse with `MOD_DOMAIN_REJECTED`, so two admins cannot interleave a read-modify-write), plus the `<MODULE>_SETTINGS_CHANGED` audit row through `AuditClient` with the typed payload of Data Model v1.4 §6.1.
+- The write is one transaction in the module's schema: `UPDATE … SET <col> = $new, settings_version = settings_version + 1 WHERE family_id = $1 AND settings_version = $expected` (0 rows → re-read and refuse with `MOD_DOMAIN_REJECTED`, so two admins cannot interleave a read-modify-write), plus the `<MODULE>_SETTINGS_CHANGED` audit row through `AuditClient` with the typed payload of Data Model v1.5 §6.1.
 - **A setting never weakens a safety gate.** Payment gates G1–G5, consent rules, the public-surface block and audit logging are not settings (AGENTS §6, "Defaults, not constants"). A setting may only make them stricter. Semantic validation cannot see this; the PRD review does, and the invariant tests pin it.
 - A validation that spans kernel data (Health's missed-dose window versus `proxy_assignments.notify_timeout_mins`) is run by the module against the kernel views at write time **and** re-checked when it reads the setting, because the kernel value can change later without the module being told.
 
@@ -652,14 +679,15 @@ The three Phase 1 PRDs all need per-family settings and two of them need timers.
 - Audit rows written from a job use `SYSTEM_ACTOR_UUID` as the actor.
 - The Healer and the consent watchdog are kernel jobs and are not declared this way.
 
-### 6.7 Kernel-called module hooks (v1.2)
+### 6.7 Kernel-called module hooks (v1.2, `authorize_content` added in v1.3)
 
-Three moments where the kernel must reach into a module's data without being given access to its tables. Each is an SDK method on `ModuleProtocol`, called in-process with a JSON-serialisable request, idempotent, and a no-op by default.
+Four moments where the kernel must reach into a module's data without being given access to its tables. Each is an SDK method on `ModuleProtocol`, called in-process with a JSON-serialisable request, idempotent, and a no-op by default (except `authorize_content`, whose default is to refuse).
 
 | Hook | Called by, when | Contract |
 |---|---|---|
-| `reconcile(ReconcileRequest{idempotency_key, session_id, family_id, outcome, external_ref, occurred_at})` with `outcome` ∈ `executed` \| `failed` \| `not_executed` | The **Healer**, after the provider's status API gave a definite answer for a zombie session (FTS §6.4), and **before** the kernel's Phase 2 transaction | In one module transaction: business row → the outcome **and** ledger row → `final` with a synthesised envelope. Already final with the same outcome → no-op, return ok. Already final with a different outcome → raise (alert; the Healer leaves the session in EXECUTION for an admin). `not_executed` finalises only when the Healer has decided **not** to resubmit (outside the provider's idempotency window); when it resubmits it sends an `execute` dispatch with `recovery` instead (§6.4) |
-| `purge_user(family_id, user_id)` | The nightly purge (Data Model v1.4 §7.1 step 2), inside that user's purge | Delete or anonymise every row in the module's schema that is about this person. Must leave nothing that names them |
+| `reconcile(ReconcileRequest{idempotency_key, session_id, family_id, outcome, external_ref, occurred_at})` with `outcome` ∈ `executed` \| `failed` \| `not_executed` | The **Healer**, after the provider's status API gave a definite answer for a zombie session (FTS §6.4), and **before** the kernel's Phase 2 transaction | In one module transaction: business row → the outcome **and** ledger row → `final` with a synthesised envelope. Already final with the same outcome → no-op, return ok. Already final with a different outcome → raise (alert; the Healer leaves the session in EXECUTION for an admin). `not_executed` finalises only when the Healer has decided **not** to resubmit (outside the provider's idempotency window); when it resubmits it sends an `execute` dispatch with `recovery` instead (§6.4). **No ledger row (v1.3):** the crash came before transaction A. `failed` and `not_executed` insert the final row, which is the fence of §6.4 with the same waiting and the same outcomes; `executed` raises, because the provider reports a payment that the module never recorded, and the Healer leaves the session in EXECUTION for an admin. Releasing a reservation happens in this same transaction and only when the row moves from `pending`, so it happens once |
+| `authorize_content(AuthorizeContentRequest{family_id, actor_user_id, device_id, is_public_surface, provider, document_id})` (v1.3) | The kernel's content endpoint, on every use of a `content_ref`, before the fetch and again before the first byte (§6.3) | Answers `{allow, consent_record_id}` from the module's own tables and the **live** kernel views, never from the reference or a cache: the document is still linked, and this actor on this device may see it now. `consent_record_id` is the record in force **now**, which after a renewal is not the one in the old reference; the Gateway checks that one. Error, timeout or missing hook = refuse. The client gets one answer for hidden, unlinked and never existed |
+| `purge_user(family_id, user_id)` | The nightly purge (Data Model v1.5 §7.1 step 2), inside that user's purge | Delete or anonymise every row in the module's schema that is about this person. Must leave nothing that names them |
 | `on_role_changed(family_id, user_id, old_role, new_role, old_is_child, new_is_child)` | The kernel's role-change service, **after** its own transaction commits; retried by the Healer from `offline_task_queue` (task type `MODULE_HOOK`) until it returns ok | Re-apply role-dependent defaults (Vault PRD §4.6). Because delivery is at-least-once and may lag, a module must not let stored role-dependent values grant access meanwhile: authorisation is computed from the **live** kernel views at read time, the stored value is only a preference |
 
 **Who writes what in a payment (the v1.2 answer to "who owns Phase 2").**
@@ -669,7 +697,7 @@ Three moments where the kernel must reach into a module's data without being giv
 | Phase 1 | session → `EXECUTION` with the idempotency key; audit `BILL_PAYMENT_INITIATED` | — |
 | execute dispatch | — | transaction A (ledger `pending`, business row `INITIATED`) → provider call → transaction B (business outcome, ledger `final`) → return envelope |
 | Phase 2 | audit `BILL_PAYMENT_EXECUTED` or `_FAILED` **and** session → `SUCCESS_CONFIRMATION` or `FAILED`, then release the lock | — |
-| Crash anywhere after Phase 1 | Healer: provider status → `reconcile()` → Phase 2. Every step is idempotent, so a crash between them repeats harmlessly | `reconcile()` as above |
+| Crash anywhere after Phase 1 | Healer: provider status → `reconcile()` → the closing transaction (FTS §4.7), or the resubmission gate (FTS §6.4.1). Every step is idempotent, so a crash between them repeats harmlessly | `reconcile()` as above |
 
 The module's transaction B and the kernel's Phase 2 are two transactions on purpose: they run under different database roles. What makes the pair safe is order and idempotency, not atomicity: B first, Phase 2 second, and the session leaves EXECUTION only in Phase 2, so any gap is a zombie the Healer closes. The payment is audited exactly once because only the kernel writes those codes.
 
@@ -713,7 +741,7 @@ GRANT SELECT ON core.v_family_members,
 GRANT EXECUTE ON FUNCTION core.fn_lock_audit_tail(UUID) TO role_module_finance;
 GRANT EXECUTE ON FUNCTION core.fn_append_audit(UUID,UUID,UUID,VARCHAR,JSONB,VARCHAR,VARCHAR,VARCHAR,TIMESTAMPTZ)
   TO role_module_finance;
--- The functions are schema-qualified, pin search_path and run as a no-login owner (Data Model v1.4 §3.18).
+-- The functions are schema-qualified, pin search_path and run as a no-login owner (Data Model v1.5 §3.18, §9.4).
 
 -- Everything else is invisible. No grant on core tables, no grant on
 -- other module schemas, no CREATEROLE, no SUPERUSER. Deny-by-default.
@@ -723,8 +751,8 @@ Consequences worth stating explicitly:
 
 - A SQL injection or logic bug inside FinanceAgent **cannot** read `health.*`, `core.consent_handles` (raw handles), or `core.audit_log` history, and cannot UPDATE or DELETE audit rows (append-only preserved by the SECURITY DEFINER function, mirroring the tamper-proof audit requirement).
 - Provisioning test (v1.2, runs in CI against PostgreSQL 15 as `role_module_finance`): SELECT on each granted view succeeds; both audit functions execute; SELECT on `core.users`, `core.consent_handles`, `core.audit_log`, `core.audit_chain_heads` and on `health.*` fails with permission denied; CREATE in `core` fails; a temp table named `audit_log` does not capture an audit write.
-- A row in a kernel view is a candidate reference, never an authorisation (Data Model v1.4 §3.17).
-- The kernel views expose exactly what the module table convention (Data Model §9.3) assumes modules need: family membership, per-role module permissions, active consent **references** (`consent_id`, `provider`, `status`, `expires_at` — never token material). Their DDL is Data Model v1.4 §3.17; v1.2 adds `v_guardians` to the whitelist.
+- A row in a kernel view is a candidate reference, never an authorisation (Data Model v1.5 §3.17).
+- The kernel views expose exactly what the module table convention (Data Model §9.3) assumes modules need: family membership, per-role module permissions, active consent **references** (`consent_id`, `provider`, `status`, `expires_at` — never token material). Their DDL is Data Model v1.5 §3.17; v1.2 adds `v_guardians` to the whitelist.
 - Module tables follow Data Model §9.3 conventions verbatim, including its v1.4 exception for family-level tables such as `family_settings` (family_id, user_id, created_at, updated_at, deleted_at, `(family_id, created_at DESC)` index). Migrations are Alembic, one migration branch per module schema (Data Model §9.2).
 - Row-level security within a module's own schema is **not** used in Phase 1 (single-tenant-per-query access patterns, app-layer family_id scoping per convention). Revisit at Phase 2 sharding. Logged as Open Issue OI-1.
 
@@ -812,7 +840,7 @@ All module errors use `error: { code, class, retry_after_ms, message_key, detail
 | `MOD_UNAVAILABLE` | RETRYABLE | Registry (excluded/disabled/breaker OPEN) | No retry now; graceful degradation script; user told feature is temporarily down |
 | `MOD_NOT_ACTIVATED` | TERMINAL | Runtime check §7.3(3) | Offer Admin the activation flow |
 | `MOD_INVALID_INTENT` | TERMINAL | Runtime check §7.3(1) | FAILED; forensic log (Supervisor bug — routing table and NLU disagree) |
-| `MOD_PERMISSION_DENIED` | TERMINAL | Runtime check §7.3(4) | The request never reaches the module. Persisted as session `FAILED` with `session_notes = 'MOD_PERMISSION_DENIED'` ("BLOCKED" is a word for this outcome, not a stored state: Data Model v1.4 §3.7); kernel audit `ROLE_VIOLATION` per PRD §Trust framework |
+| `MOD_PERMISSION_DENIED` | TERMINAL | Runtime check §7.3(4) | The request never reaches the module. Persisted as session `FAILED` with `session_notes = 'MOD_PERMISSION_DENIED'` ("BLOCKED" is a word for this outcome, not a stored state: Data Model v1.5 §3.7); kernel audit `ROLE_VIOLATION` per PRD §Trust framework |
 | `MOD_DOMAIN_REJECTED` (v1.2) | TERMINAL | Module (a business rule said no: hidden or absent document, limit exceeded, invalid setting) | FAILED, user sees the `message_key` of the registered `domain_code`. **Not** a role violation and no admin alert; does not count toward the breaker; never retried. A module that must not reveal *why* (Vault: hidden versus absent) returns the same `domain_code`, `message_key` and timing for both |
 | `MOD_CONSENT_MISSING` | TERMINAL | Check §7.3(6) or DPI Gateway | Route user into Consent Manager grant flow, then allow re-initiation (new session) |
 | `MOD_CONSENT_REVOKED` | TERMINAL | CONSENT_REVERIFY or Gateway | → FAILED ("Revoked Mid-Flow", FSM diagram); never retried |
@@ -824,7 +852,7 @@ All module errors use `error: { code, class, retry_after_ms, message_key, detail
 | `MOD_EXECUTION_UNCONFIRMED` | TERMINAL* | Module (external call state unknown) | *Not user-retryable.* The Supervisor does **not** move the session to FAILED (v1.1): it leaves it in EXECUTION, keeps the resource lock, and shows the honest message ("payment status being confirmed"). The Healer's zombie sweep (FTS §6.4) finds sessions in EXECUTION older than 5 minutes and resolves them; a FAILED transition would hide the session from that sweep and strand the lock. The `side_effects` entry (`executed_unconfirmed`) is the forensic record. |
 | `MOD_CALLGRAPH_VIOLATION` | TERMINAL | SDK runtime (§7.1) | FAILED + CRITICAL forensic log (module bug) |
 | `MOD_DEPENDENCY_ACTIVE` | TERMINAL | Activation flow (§8.2) | Explain dependency chain to Admin |
-| `MOD_INTERNAL` | TERMINAL | Module (unhandled exception, caught by SDK wrapper) | FAILED; alert; never expose stack traces to users. **Exception (v1.2):** in an `execute` dispatch after the kernel's Phase 1 COMMIT the session is not moved to FAILED unless non-execution is proven (§6.5); it stays in EXECUTION for the Healer |
+| `MOD_INTERNAL` | TERMINAL | Module (unhandled exception, caught by SDK wrapper) | FAILED; alert; never expose stack traces to users. **Exception (v1.2):** in an `execute` dispatch after the kernel's Phase 1 COMMIT the session is not moved to FAILED unless non-execution is proven by the fence (§6.4, §6.5); it stays in EXECUTION for the Healer |
 
 Two rules that override everything above:
 
@@ -899,13 +927,19 @@ Ramesh (role: `member`, Hindi locale): *"BESCOM ka bill bhar do"* — ₹500 ele
        SUCCESS   → finance.reconcile(outcome=executed) → kernel Phase 2.
        FAILED    → finance.reconcile(outcome=failed) → audit
                    BILL_PAYMENT_ZOMBIE_FAILED + session FAILED, lock released.
-       NOT_FOUND → within 24 h: dispatch phase=execute with the SAME key and
-                   recovery={mode: resubmit}; the ledger row is 'pending', so
-                   the module calls BBPS again with that key (§6.4).
+       NOT_FOUND → resubmission gate (FTS §6.4.1): consent, payer and the
+                   provider window are checked again. Pass: dispatch
+                   phase=execute with the SAME key, a new reverified_at and
+                   recovery={mode: resubmit, not_after: ...}; the ledger row is
+                   'pending', so the module calls BBPS again with that key
+                   (§6.4). Refused: finance.reconcile(outcome=not_executed) →
+                   session FAILED, nothing sent.
 
  8c. The module crashes, returns garbage, or the deadline passes during
      step 7 → identical to 8b from the Supervisor's side: unknown, not
-     failed (§6.5). The error is kept for operators.
+     failed (§6.5). The error is kept for operators. Only if the fence
+     wins (§6.4), which proves that transaction A never committed and never
+     will, is the session closed as FAILED at once.
 
  9. Duplicate safety: a network flake makes the Supervisor re-dispatch
     step 7 with the same key. Ledger 'final' → stored envelope returned
@@ -1000,6 +1034,15 @@ Verdict on issue #9: changes required, 12 findings, all accepted. Where each wen
 
 From Codex's PRD reviews the same day: role-change delivery and live authorisation (PR #22 finding 5) → §6.7 `on_role_changed`; denial logging (PR #22 finding 6) stays a kernel audit row, `ROLE_VIOLATION`, because the module is never dispatched; business errors through envelope validation (PR #22 finding 7) → `MOD_DOMAIN_REJECTED` + `domain_code`; content transport (PR #22 dependency note) → §6.3 content references; ledger completion in `reconcile` (PR #25 finding 7) → §6.7. Open-issue dispositions from the verdict are unchanged: OI-1 stays accepted, OI-3 and OI-4 stay deferred, OI-5 stays a CI guardrail.
 
+### Round 3 — Codex's targeted re-review, 2026-12-30 (applied in v1.3)
+
+| Finding | Subject | Applied in |
+|---|---|---|
+| PR #30, 1 | A queued resubmission outlived consent, payer or the provider window | §6.2 `recovery.not_after` and the Gateway's last check; FTS v1.4 §6.4.1 |
+| PR #30, 2 | "No ledger row" was read while transaction A could still commit | §6.4 the fence, §6.5, §9, §10 step 8c |
+| PR #22, 2 | A content reference outlived the right to see the document | §6.3 content references, §6.7 `authorize_content` |
+| PR #25, 3 | Recovery treated an unseen key like a pending one and skipped the reservation | §6.4 table rows 1 and 4, §6.7 `reconcile` without a ledger row |
+
 **END OF DOCUMENT**
 
-*Phase 1 Build Gate: this is P0 document 5 of 5. On freeze (after Codex's re-review of v1.2), the Build Gate closes and simulator-suite work begins.*
+*Phase 1 Build Gate: this is P0 document 5 of 5. On freeze (when Codex confirms v1.3), the Build Gate closes and simulator-suite work begins.*
