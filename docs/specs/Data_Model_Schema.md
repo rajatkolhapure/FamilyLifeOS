@@ -2,7 +2,7 @@
 
 _FamilyLifeOS Core — Canonical Database Specification_
 
-> **Status:** v1.9 — REVISION IN REVIEW (findings of Codex's follow-up review of v1.8 applied; re-freezes when Codex confirms them), Phase 1 (Foundation) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
+> **Status:** FROZEN — v1.9 (Phase 1 (Foundation); approved by Codex 2026-12-30) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
 > **Canonical copy.** Converted to Markdown on 2026-09-16 from `Data_Model_Schema_v1.2.1.docx` (original kept in `archive/originals/`). v1.2.1 content was converted unchanged; the v1.3 revision was then made directly in this Markdown file (see §9.4 for the change summary). Superseded versions in the archive: `Data_Model_Schema.docx` (v1.0–v1.1), `Data_Model_Schema_v1.2.docx`.
 > **Cited elsewhere as:** Data Model v1.5, Data Model v1.4 and v1.3 (the revisions it corrects), Data_Model_Schema v1.2.1 (frozen predecessor), Data_Model_Schema_v1_2_1, DM §n.
 

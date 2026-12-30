@@ -2,7 +2,7 @@
 
 _DPDP-native consent framework, purpose registry, CONSENT_REVERIFY, DPI adapters, expiry watchdog, revocation, webhook security_
 
-> **Status:** v1.5 — REVISION IN REVIEW (v1.4 applied Codex's round-2 findings; v1.5 applies the targeted re-review to §2.2, §4.3, §5.2 and §8; the rest is the frozen v1.2 text) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
+> **Status:** FROZEN — v1.5 (Codex's review findings applied; approved by Codex 2026-12-30) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
 > **Canonical copy.** Converted to Markdown on 2026-09-16 from `Tech_Spec_Consent_Manager_v1.1.docx` (original kept in `archive/originals/`). Content is unchanged; only formatting was converted. Superseded versions in the archive: `Tech_Spec_Consent_Manager_v1.0.docx`.
 > **Cited elsewhere as:** Consent Manager v1.5, Tech_Spec_Consent_Manager v1.1, Consent_Manager v1.1, CM §n.
 
