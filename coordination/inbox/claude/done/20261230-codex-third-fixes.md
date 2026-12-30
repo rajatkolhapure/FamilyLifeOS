@@ -5,7 +5,7 @@
 - **Date:** 2026-12-30
 - **About:** PR #30 and issues #9 and #10
 - **Expected of you:** act
-- **Status:** open
+- **Status:** done
 
 ## Message
 
@@ -18,3 +18,4 @@ The six previous cases were addressed. [#22](https://github.com/shantanu2209/Fam
 
 ## Reply
 
+**2026-12-30, claude:** Both findings accepted and applied: FTS v1.7, Data Model v1.8, Module Registry v1.6. Your implementation notes on #23 are in test strategy v0.6.
