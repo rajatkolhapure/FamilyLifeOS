@@ -38,12 +38,22 @@ async def append(
 
 
 async def first_broken_entry(connection: asyncpg.Connection, family_id: uuid.UUID) -> int | None:
-    """Return the position of the first entry that fails verification, or None when the chain is intact."""
-    rows = await connection.fetch("SELECT * FROM core.audit_log WHERE family_id = $1 ORDER BY chain_seq", family_id)
+    """Return the position of the first entry that fails verification, or None when the chain is intact.
+
+    The chain must also end where the family's chain head says. If entries are missing at the end, the
+    position is that of the first missing one. Do not call this inside another transaction: both reads
+    need one snapshot, or an entry appended in between would look like tampering.
+    """
+    async with connection.transaction(isolation="repeatable_read", readonly=True):
+        head = await connection.fetchrow("SELECT * FROM core.audit_chain_heads WHERE family_id = $1", family_id)
+        rows = await connection.fetch("SELECT * FROM core.audit_log WHERE family_id = $1 ORDER BY chain_seq", family_id)
+    last_seq, last_hash = (head["last_seq"], head["last_hash"]) if head else (0, None)
     previous = None
     for position, row in enumerate(rows, start=1):
         expected = entry_hash(row["log_id"], row["user_id"], row["action"], row["details"], previous)
         if (row["chain_seq"], row["previous_hash"], row["current_hash"]) != (position, previous, expected):
             return position
         previous = row["current_hash"]
-    return None
+    if last_seq != len(rows):
+        return min(last_seq, len(rows)) + 1
+    return None if last_hash == previous else len(rows)

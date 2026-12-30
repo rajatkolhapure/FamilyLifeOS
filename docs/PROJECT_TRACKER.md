@@ -8,14 +8,14 @@
 
 ## 📍 Current state
 
-_As of: 2026-09-21_
+_As of: 2026-12-30_
 
 - **Phase:** Roadmap Phase 1 (spec close-out). No application code yet.
 - **Agents:** Claude Code, Codex and Gemini are onboarded, each in its own worktree.
-- **Specs:** Codex's round-2 review (2026-09-21) required changes everywhere it looked: 29 findings on the Data Model, Consent Manager and Module Registry, 31 on four open pull requests. All are answered in one batch: Data Model v1.4, Consent Manager v1.4, Module Registry v1.2 and Financial Transaction Safety v1.3 (WP-11), and revisions of the Vault, Health and Finance PRDs, the simulator spec and the test strategy. The four specs are unfrozen until Codex's targeted re-review passes; the DPI runbook stays frozen.
-- **In review:** the WP-11 pull request and PRs #22, #25, #20, #23, in that merge order. See the project board for the live list.
-- **Build Gate:** blocked on that re-review and on scaffolding and CI (Codex, #5 and #6). Checklist below.
-- **Waiting on the founder:** nothing blocking. Branch protection on `main` (require the `docs` check).
+- **Specs:** Codex's targeted re-review (2026-12-30) required further changes: 8 findings on the four core specs and 12 on the PRDs, the simulator spec and the test strategy. All are answered in one batch: Data Model v1.5, Consent Manager v1.5, Module Registry v1.3 and Financial Transaction Safety v1.4 (WP-11), and a revision of each of the others on its own pull request. The four specs stay unfrozen until Codex confirms them; the DPI runbook stays frozen.
+- **In review:** PRs #30, #22, #25, #32, #23, in that merge order. Scaffolding and CI (#33, #34) are approved and wait for #30. See the project board for the live list.
+- **Build Gate:** blocked on that confirmation and on merging scaffolding and CI. Checklist below.
+- **Waiting on the founder:** register item 28 (a bill payment pending for more than 4 hours). Branch protection on `main` once CI is merged (WP-03).
 
 ---
 
@@ -66,6 +66,7 @@ Decisions that shape scope and process. Add a row whenever one is made; agents m
 
 | Date | Change |
 |---|---|
+| 2026-12-30 | WP-11 (#11), second revision: Codex's targeted re-review of PR #30, 8 findings, all accepted. Data Model v1.5, Consent Manager v1.5, Module Registry v1.3, FTS v1.4: resubmission gate, ledger fence, one closing transaction with one lock order, a clock that polling cannot move, chain verification against the head, audit ownership that installs without a superuser, a purge that keeps consent evidence. Also from the PRD reviews: `authorize_content` hook, recovery with an unseen key. AGENTS.md invariants 13, 16, 17, 19, 22, 24 updated. Register item 28 added. |
 | 2026-09-21 | WP-11 (#11): Codex's round-2 verdicts on #9 and #10 applied as one change-controlled revision: Data Model v1.4, Consent Manager v1.4, Module Registry v1.2, FTS v1.3 (FTS was frozen; §4, §5.3, §6, §11.3 edited under change control). AGENTS.md invariants 7, 12, 13, 17, 19, 22, 23, 35 updated. Data Model "change 16" (`v_guardians`) moved out of PR #22 into this revision. Register items 19–27 added. |
 | 2026-09-17 | `Tech_Spec_Simulator_Architecture.md` drafted at v0.1 (WP-12): four WireMock simulators, scenario contract table for stub generation, BBPS state machine for crash scenarios A–D and the Healer, chaos driver, contract tests, simulated-versus-real table. Six open issues, one of which (payment request carries a VPA and account number versus invariant 9) is a candidate register item for the threat model. Claude Code now has its own worktree (`D:\FamilyLifeOS-claude`) for branch work. |
 | 2026-09-17 | Living-documents restructure (#27): tracker reduced from about 1,000 lines to about 250 with a "Current state" block; February 2026 sections moved to a snapshot file; `coordination/BOARD.md` retired; version and status columns removed from AGENTS.md and README in favour of the generated `docs/INDEX.md`; AGENTS.md §7 and §8 reduced to rules and pointers; Roadmap v0.3 and Execution Plan v0.4 stop recording status; Module Registry given a standard Status line; new tools `docs_index.py`, `living_docs_check.py`, `board_sync.py`; workflow `docs-checks`. The first run of the new check found a leftover week number in the Execution Plan, now removed. |
@@ -132,9 +133,10 @@ Found during the 2026-09-16 consolidation by reading every document end to end; 
 | 24 | *(Codex #10 f11–f12)* State and intent names that are not stored values | MR `BLOCKED`, CM `CONSENT_REVERIFY_FAILED`, FTS override exit state, FTS `BILL_PAYMENT` intent and biller path | DM v1.4 §3.7 mapping table and `resource_key`; FTS v1.3 §5.3, §11.3 | ✅ Resolved 2026-09-21 |
 | 25 | *(found 2026-09-21)* FTS §4.5 crash scenario B versus §6.4 | The crash table said NOT_FOUND → FAILED; §6.4's hard rule says resubmit with the original key within 24 h | FTS v1.3 §4.5 follows §6.4 | ✅ Resolved 2026-09-21 |
 | 26 | *(found 2026-09-21)* Free text in an audit payload | FTS §11.3 writes the admin's typed `reason` into `ADMIN_SESSION_OVERRIDE` details; DM §6 allows no free text (a reason can name a person) | Not resolved in WP-11: needs a decision on where the reason lives (a kernel table with its own retention, or a fixed reason list). Goes to `Tech_Spec_Audit_Log_Implementation.md` and the threat model | ⏳ Open |
-| 27 | *(found 2026-09-21)* CM §4.1 still prints the v1.3 `consent_records` DDL | DM v1.4 §3.12 is the only DDL source and has three more columns and a composite FK | CM v1.4 §4.1 carries a warning; the copy is removed at the next CM revision | ⏳ Open (low) |
+| 27 | *(found 2026-09-21)* CM §4.1 still prints the v1.3 `consent_records` DDL | DM v1.4 §3.12 is the only DDL source and has three more columns and a composite FK | CM v1.4 §4.1 carries a warning; the copy is removed at the next full CM revision (v1.5 was a targeted one) | ⏳ Open (low) |
+| 28 | *(found 2026-12-30)* FTS §6.4 and §7 versus invariant 19 ("unknown is not failed") | §6.4 moves a session to FAILED when BBPS has said PENDING for more than 4 hours. BBPS may still complete that payment later, and once the session is FAILED the stale-lock rule frees the biller, so the bill can be paid twice | Not decided in WP-11: it changes a frozen rule. Recommendation: keep the session in EXECUTION with the lock held, alert the admin at 4 hours, and let only a definite BBPS answer or an admin override close it. Needs a founder ruling | ⏳ Open |
 
-Open follow-ups: (a) Codex's targeted re-review of DM v1.4, CM v1.4, MR v1.2 and FTS v1.3, then re-freeze; items 26 and 27; (b) item 15's per-user case, decided in the Finance module PRD review.
+Open follow-ups: (a) Codex's confirmation of DM v1.5, CM v1.5, MR v1.3 and FTS v1.4, then re-freeze; items 26, 27 and 28; (b) item 15's per-user case, decided in the Finance module PRD review.
 
 ---
 

@@ -2,10 +2,10 @@
 
 _Payment execution protocol, two-phase commit, the Healer, zombie recovery, refunds, FIN error taxonomy_
 
-> **Status:** v1.3 — REVISION IN REVIEW (change-controlled edits to §4, §5.3, §6 and §11.3 from Codex review round 2; the gates, the key rules and the Healer's decisions are unchanged; re-freezes after Codex's targeted re-review) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-09-21
+> **Status:** v1.4 — REVISION IN REVIEW (change-controlled edits to §4, §5, §6, §7 and §11.3 from Codex's targeted re-review of v1.3; the five gates and the key rules are unchanged; re-freezes when Codex confirms them) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
 > **Canonical copy.** Converted to Markdown on 2026-09-16 from `Tech_Spec_Financial_Transaction_Safety_v1.1.docx` (original kept in `archive/originals/`). Content is unchanged; only formatting was converted. Superseded versions in the archive: `Tech_Spec_Financial_Transaction_Safety_v1.0.docx`.
 > **Cited elsewhere as:** Tech_Spec_Financial_Transaction_Safety v1.1, Financial Safety spec, FTS §n.
-> **Note:** Depends on: Data Model v1.4 (`resource_lock` §3.11, `supervisor_sessions` §3.7, audit write protocol §3.18) • Module Registry v1.2 (§6.4 ledger, §6.7 hooks and ownership) • Tech_Spec_Supervisor_State_Machine v2.1 • NFR v2.2 • Consent Manager v1.2 (gate G5).
+> **Note:** Depends on: Data Model v1.5 (`resource_lock` §3.11, `supervisor_sessions` §3.7, audit write protocol §3.18) • Module Registry v1.3 (§6.4 ledger and fence, §6.7 hooks and ownership) • Tech_Spec_Supervisor_State_Machine v2.1 • NFR v2.2 • Consent Manager v1.5 (gate G5).
 
 ## 0. Document Governance
 
@@ -15,6 +15,7 @@ _Payment execution protocol, two-phase commit, the Healer, zombie recovery, refu
 | v1.1 | 2026-02-21 | Hardening patch (two independent reviewer rounds). Four changes: (1) §6.4 NOT_FOUND — explicit hard rule: Healer must reuse original idempotency_key, never generate new, with rationale. (2) §6.1 expanded — distributed lock promoted from Q&A to §6.1.1 (first-class algorithm); per-run processing cap added as §6.1.2; system-level circuit breaker added as §6.1.3. (3) §6.3 — AUDIT_LOG_WRITE exception block cross-references system circuit breaker at §6.1.3. (4) §11.3 — manual override now specifies SELECT FOR UPDATE on latest audit_log row + previous_hash recomputed inside same transaction to prevent hash chain corruption under concurrency. Reviewer 2: LAUNCH READINESS VERIFIED. | Shantanu Chaudhary |
 | v1.2 | 2026-09-17 | Alignment release, no protocol change: (1) `session_status` renamed to `fsm_state` throughout to match Data Model v1.3 §3.7 (Inconsistency Register item 2); the columns `intent_type`, `bbps_transaction_ref_id`, `healer_poll_count` and `session_notes` this spec uses now exist there; (2) `resource_lock` is the table of Data Model v1.3 §3.11 — `DELETE FROM resource_lock` in the code blocks below is to be read as the release UPDATE (released_at, release_reason) defined there, and `resource_lock` is only ever released, never physically deleted (§9.2 note); (3) §1.3 wording fixed: every BBPS bill payment requires biometric approval regardless of amount (gate G4); the ₹100 figure comes from FSM §2's automation-tier examples (item 9); (4) action code BILL_PAYMENT_EXECUTED confirmed as canonical in Data Model v1.3 §6 (item 7); (5) audit rows are written through fn_lock_audit_tail / fn_append_audit (Data Model v1.3 §3.18), which is the §11.3 SELECT FOR UPDATE discipline made reusable. | Shantanu Chaudhary (with Claude Code) |
 | v1.3 | 2026-09-21 | Codex review round 2 (issue #9 findings 1–4; issue #10 findings 2, 6, 11, 12; PR #25 finding 7; PR #20 finding 8). No gate, key rule or Healer decision changes; what changes is who does each write and through what. (1) New §4.6: the **kernel** owns Phase 1 and Phase 2 (session and payment audit rows); the module owns its business row and idempotency ledger and is brought level by `reconcile()`. (2) Every audit write in this document goes through `fn_lock_audit_tail` / `fn_append_audit` (Data Model v1.4 §3.18); the code blocks that show `INSERT INTO audit_log` or lock "the latest audit row" are read that way, and a recovered payment passes the provider's execution time as `occurred_at`. (3) §4.5 crash scenario B now agrees with §6.4: NOT_FOUND inside 24 hours is resubmitted with the original key, not failed. (4) §5.3 collision query uses `intent_type = 'PAY_BILL'` and `supervisor_sessions.resource_key`. (5) §6.3 never reuses a `previous_hash` stored in a task payload. (6) §6.4 calls the module's `reconcile()` before Phase 2, resubmits through an `execute` dispatch with `recovery`, and keeps working when the paying user's account has since been deleted. (7) §11.3: `fsm_exit_state` is mapped (`SUCCESS`), not copied from the session state. Lock release is an UPDATE everywhere (Data Model §3.11). | Shantanu Chaudhary (with Claude Code; review by Codex) |
+| v1.4 | 2026-12-30 | Codex's targeted re-review of PR #30 (findings 1 and 3). (1) New §6.4.1, the resubmission gate: a queued resubmission is checked again at the moment it runs (session, payer, provider status, remaining provider window, consent for the exact purpose), and is closed without a send when any check says no. The original key and the original approval are kept. (2) New §4.7, the closing transaction: one procedure and one lock order for everything that takes a session out of EXECUTION; state is re-read after the locks, so a second completion writes nothing. (3) Elapsed time counts from `execution_started_at`, not from `updated_at`, which every Healer poll moves. (4) No provider call or module call happens while a database lock is held (§6.4). (5) The queue runs a `BILL_PAYMENT` task only when it is marked as a resubmission; the admin-review tasks of §4.4 use the same type and must never be sent. (6) §5.4 no longer aborts a session in EXECUTION. | Shantanu Chaudhary (with Claude Code; review by Codex) |
 
 > 📋 STATUS: HARDENED v1.1 — Architecture Frozen
 > This document specifies the complete financial transaction safety protocol for FamilyLifeOS v1.
@@ -104,6 +105,7 @@ T+0   [DB]  Generate idempotency_key = UUID_v4()
       [DB]  UPDATE supervisor_sessions SET
                   fsm_state = 'EXECUTION',
                   idempotency_key = $key,
+                  execution_started_at = NOW(),
                   updated_at = NOW()
             WHERE session_id = $session_id
       -- POINT OF NO RETURN: session is now in EXECUTION.
@@ -229,7 +231,7 @@ FAILURE OCCURS
 
 A financial system faces an inherent problem: the external API call (BBPS) and the database write (audit log) cannot be wrapped in a single atomic transaction — the database cannot hold a transaction open across an external HTTP call. The two-phase commit protocol is our solution: Phase 1 executes the payment; Phase 2 persists the evidence. The protocol guarantees that if Phase 2 fails, the Healer can always reconstruct Phase 2 from the idempotency key alone.
 
-> ⚠ v1.3, how to read the code blocks in §4, §6 and §11.3. They were written before the audit write protocol existed. Wherever a block shows `INSERT INTO audit_log (...)`, `log_audit(...)`, a hash computed in SQL, or `SELECT ... FROM audit_log ... FOR UPDATE` to lock "the latest row", the implementation is the two-call protocol of Data Model v1.4 §3.18: `fn_lock_audit_tail(family_id)` → hash in application code → `fn_append_audit(...)`, inside the same transaction as the session update shown next to it. Wherever a block shows `DELETE FROM resource_lock`, the implementation is the release UPDATE of Data Model §3.11 / Q7 (`released_at`, `release_reason`). The order of operations and the transaction boundaries in the blocks are unchanged and binding. §4.6 says which component runs each block.
+> ⚠ v1.3, how to read the code blocks in §4, §6 and §11.3. They were written before the audit write protocol existed. Wherever a block shows `INSERT INTO audit_log (...)`, `log_audit(...)`, a hash computed in SQL, or `SELECT ... FROM audit_log ... FOR UPDATE` to lock "the latest row", the implementation is the two-call protocol of Data Model v1.5 §3.18: `fn_lock_audit_tail(family_id)` → hash in application code → `fn_append_audit(...)`, inside the same transaction as the session update shown next to it. Wherever a block shows `DELETE FROM resource_lock`, the implementation is the release UPDATE of Data Model §3.11 / Q7 (`released_at`, `release_reason`). The order of operations and the transaction boundaries in the blocks are unchanged and binding. §4.6 says which component runs each block. v1.4: wherever a block takes a session out of EXECUTION, the implementation is the closing transaction of §4.7, whose lock order and re-checks override the block.
 
 ### 4.2 Phase 1: Payment Execution
 
@@ -241,6 +243,7 @@ BEGIN TRANSACTION;
   UPDATE supervisor_sessions
     SET fsm_state  = 'EXECUTION',
         idempotency_key = $idempotency_key,   -- UUID_v4, generated in INTENT_ANALYSIS
+        execution_started_at = NOW(),         -- v1.4: written here once, never again (§6.4 counts from it)
         updated_at      = NOW()
     WHERE session_id = $session_id
       AND fsm_state = 'CONSENT_REVERIFY'  -- guard: only advance from correct state
@@ -337,14 +340,14 @@ IF bbps_response.status == 'FAILED':
 | Crash Moment | System State After Restart | Recovery Action | User Impact |
 |---|---|---|---|
 | Server crashes before Phase 1 COMMIT | Session in previous state (AWAITING_APPROVAL). Idempotency key NOT written. | Session rehydrated from PG journal. User re-prompted for biometric. New idempotency key generated. | Minor: re-approve. No money moved. |
-| Server crashes after Phase 1 COMMIT, before BBPS call | Session in EXECUTION. No BBPS call made. | Healer detects zombie after 5 min. BBPS status poll returns NOT_FOUND. v1.3: inside the 24-hour window the Healer **resubmits with the original idempotency key** (§6.4 hard rule; this row said "set to FAILED" since v1.0 and contradicted it). Exactly one payment request reaches BBPS, carrying the persisted key. Beyond 24 hours: FAILED, lock released. | Minor: ~5 min delay. The bill the user approved is paid once. |
+| Server crashes after Phase 1 COMMIT, before BBPS call | Session in EXECUTION. No BBPS call made. | Healer detects zombie after 5 min. BBPS status poll returns NOT_FOUND. v1.3: inside the provider window the Healer **resubmits with the original idempotency key** through the gate of §6.4.1 (§6.4 hard rule; this row said "set to FAILED" since v1.0 and contradicted it). Exactly one payment request reaches BBPS, carrying the persisted key. Past the window: FAILED, lock released. | Minor: ~5 min delay. The bill the user approved is paid once. |
 | Server crashes after BBPS SUCCESS, before Phase 2 COMMIT | Session in EXECUTION. Money moved. Audit log NOT written. | Healer detects zombie. BBPS poll confirms SUCCESS. Healer writes audit log (AUDIT_LOG_WRITE task). Session → SUCCESS_CONFIRMATION. | Minimal: user not immediately notified. Healer notifies within 5 min. |
 | Phase 2 DB crash mid-transaction (COMMIT fails) | Session in EXECUTION. Audit log partially written (rolled back). | Identical to above — Healer reconciles from BBPS poll + idempotency key. | Minimal: same as above. |
 | Server crashes after Phase 2 COMMIT, before lock release | Session SUCCESS_CONFIRMATION. Lock still held in resource_lock. | Healer detects stale lock (held > 30 min, session SUCCESS). Releases lock. | None: user was already notified via push before crash. |
 
 ### 4.6 Who runs which step (v1.3)
 
-Module Registry v1.1 had the module write the payment's audit row beside its own state change and return before the session moved. This document requires audit row and session update in **one** transaction (§4.3). Both cannot hold: a crash between the module's commit and the session update left a paid, audited payment in EXECUTION, and the Healer audited it a second time. v1.3 settles it (Module Registry v1.2 §6.7 is the module-side contract):
+Module Registry v1.1 had the module write the payment's audit row beside its own state change and return before the session moved. This document requires audit row and session update in **one** transaction (§4.3). Both cannot hold: a crash between the module's commit and the session update left a paid, audited payment in EXECUTION, and the Healer audited it a second time. v1.3 settles it (Module Registry v1.3 §6.7 is the module-side contract):
 
 | Step | Runs in | Writes |
 |---|---|---|
@@ -356,7 +359,39 @@ Module Registry v1.1 had the module write the payment's audit row beside its own
 
 The module never writes `supervisor_sessions`, `resource_lock` or a `BILL_PAYMENT_*` audit row. The kernel never writes the module's tables. Transaction B and Phase 2 are separate transactions under separate database roles; the pair is safe because B comes first, the session leaves EXECUTION only in Phase 2, and every step after Phase 1 is idempotent, so any crash in between is a zombie that the Healer closes. The four crash scenarios of §4.5 are unchanged by this; scenario C ("after BBPS SUCCESS, before Phase 2 COMMIT") now has two sub-cases, before and after transaction B, and `reconcile()` being a no-op in the second is what the crash test asserts.
 
-An `execute` dispatch that ends without a valid response (module exception, invalid envelope, deadline passed) is **outcome unknown**, not failure: the session stays in EXECUTION and the lock stays held (Module Registry v1.2 §6.5, §9 rule 3).
+An `execute` dispatch that ends without a valid response (module exception, invalid envelope, deadline passed) is **outcome unknown**, not failure: the session stays in EXECUTION and the lock stays held (Module Registry v1.3 §6.5, §9 rule 3).
+
+### 4.7 The closing transaction (v1.4)
+
+Four callers can take a payment session out of EXECUTION: the kernel's normal Phase 2, the Healer's AUDIT_LOG_WRITE recovery (§6.3), the Healer's zombie sweep (§6.4), and the admin override (§11.3). Two of them can arrive together: a slow Phase 2 and a Healer run, or a Healer run and an admin. v1.3 locked the audit chain first and never looked at the session again, so the one that waited wrote a second audit row for the same payment. All four now use one procedure:
+
+```text
+close_payment(session_id, idempotency_key, action, exit_state, new_fsm_state, details, occurred_at, task_id?)
+
+BEFORE the transaction, no lock held:
+  provider status, if the caller needs one; then module.reconcile(...) (Module Registry §6.7)
+
+BEGIN   -- READ COMMITTED
+  1. SELECT fsm_state, idempotency_key, user_id FROM supervisor_sessions WHERE session_id = $1 FOR UPDATE
+  2. if task_id: SELECT status FROM offline_task_queue WHERE task_id = $2 FOR UPDATE
+  3. RE-CHECK, using only what steps 1 and 2 returned:
+       fsm_state = 'EXECUTION' AND idempotency_key = the caller's key?
+         NO  -> somebody has already closed it. Set the task to 'succeeded' if it is still open.
+                COMMIT. Append nothing, notify nobody. Return ALREADY_CLOSED.
+  4. SELECT lock_id FROM resource_lock WHERE session_id = $1 AND released_at IS NULL FOR UPDATE
+  5. fn_lock_audit_tail -> hash in application code -> fn_append_audit(action, details, exit_state, occurred_at)
+  6. UPDATE supervisor_sessions SET fsm_state = new_fsm_state WHERE session_id = $1
+     UPDATE offline_task_queue SET status = 'succeeded' for this task and every other open task of this session
+COMMIT
+AFTER the COMMIT: release the lock (UPDATE resource_lock, Data Model §3.11), then notify.
+```
+
+- **Lock order is binding:** session row, task row, resource lock, audit chain head. This is Data Model §3.18's rule, "business rows first, the chain head last", with the names filled in. One order for every caller means no deadlock.
+- **Exactly one audit row per outcome.** Step 3 decides it, not the caller's earlier read. A test that counts rows is the proof: for each pair of callers, both start, one is held between steps 1 and 5, both finish, and the chain holds one closing row.
+- If the caller finds the session closed with a **different** outcome (the Healer reads SUCCESS, an admin has set FAILED), it still writes nothing and raises the FIN_012 admin alert.
+- Exit pairs for payments: `BILL_PAYMENT_EXECUTED` goes with `SUCCESS`; `BILL_PAYMENT_FAILED`, `BILL_PAYMENT_ZOMBIE_FAILED` and `BILL_PAYMENT_HEALER_FAILED_CONFIRMATION` go with `FAILED`; `BILL_PAYMENT_INITIATED` carries NULL; `ADMIN_SESSION_OVERRIDE` carries the mapped new status.
+- `details` of `BILL_PAYMENT_EXECUTED` include `executed_at`, the provider's execution time, as well as the `occurred_at` argument, because the hash covers only `details` (Data Model v1.5 §3.6).
+- A crash after COMMIT and before the lock release is the last row of §4.5: the stale-lock sweep releases it.
 
 ## 5. Idempotency Key Lifecycle
 
@@ -404,7 +439,7 @@ WHERE family_id = $family_id
 ### 5.4 TTL and Cleanup
 
 - Idempotency keys are valid for 72 hours from creation (covers the 48h offline_task_queue expiry + buffer)
-- After 72 hours: the supervisor_session record is archived (fsm_state = 'ABORTED' if not already terminal)
+- After 72 hours: the supervisor_session record is archived (fsm_state = 'ABORTED' if not already terminal). v1.4: never a session in EXECUTION, which only §4.7 may close
 - The Healer's 48h failed_permanent cutoff for offline_task_queue is the effective operational boundary
 - BBPS itself guarantees idempotency for 24 hours per key — our 72h window exceeds this, but Healer retries must always query BBPS status before re-submitting after 24h
 
@@ -412,7 +447,7 @@ WHERE family_id = $family_id
 
 BBPS guarantees that submitting the same idempotency_key twice within 24 hours returns the original transaction result without re-executing. This means:
 - FIN_004 (duplicate key ACK) is a success path, not an error. Extract transaction_ref_id from the duplicate ACK response and proceed with Phase 2 normally.
-- After 24 hours: BBPS will treat a re-submitted key as a new transaction. The Healer must therefore query BBPS status endpoint by transaction_ref_id, not re-submit by idempotency_key, if >24h have elapsed.
+- After 24 hours: BBPS will treat a re-submitted key as a new transaction. The Healer must therefore query BBPS status endpoint by transaction_ref_id, not re-submit by idempotency_key, if >24h have elapsed. v1.4: the Healer stops one hour earlier, 23 hours after `execution_started_at` (§6.4.1).
 
 ## 6. The Healer: Background Reconciliation Algorithm
 
@@ -496,8 +531,8 @@ IF healer_global_failure_count >= 3:
 | Priority | Task Type | Condition | Rationale |
 |---|---|---|---|
 | P1 — CRITICAL | AUDIT_LOG_WRITE | Payment succeeded (BBPS confirmed), audit log INSERT failed. Session in EXECUTION. | Money moved. No paper trail. Highest legal and trust risk. |
-| P2 — HIGH | Zombie Sessions | supervisor_sessions WHERE status='EXECUTION' AND updated_at < NOW() - 5min | Money may have moved. Outcome unknown. Blocking resource lock. |
-| P3 — MEDIUM | BILL_PAYMENT retries | offline_task_queue WHERE task_type='BILL_PAYMENT' AND status='pending' AND next_retry_at <= NOW() | Payment not yet executed. Money not moved. Retry is safe. |
+| P2 — HIGH | Zombie Sessions | supervisor_sessions WHERE fsm_state='EXECUTION' AND execution_started_at < NOW() - 5min | Money may have moved. Outcome unknown. Blocking resource lock. |
+| P3 — MEDIUM | BILL_PAYMENT resubmissions | offline_task_queue WHERE task_type='BILL_PAYMENT' AND status='pending' AND next_retry_at <= NOW() AND payload->>'resubmit' = 'true' | The provider said NOT_FOUND when the task was queued. That may no longer be true, so each task passes the resubmission gate (§6.4.1) when it runs. A `BILL_PAYMENT` task without `resubmit` is an admin-review item (§4.4); the Healer never executes it. |
 | P4 — LOW | CONSENT_REFRESH | offline_task_queue WHERE task_type='CONSENT_REFRESH' | Data staleness. No financial risk. |
 | P5 — LOW | NOTIFICATION | offline_task_queue WHERE task_type='NOTIFICATION' | User experience. No financial risk. |
 
@@ -525,6 +560,10 @@ FOR each task:
   # time and is passed as p_occurred_at, so the row says when the money moved and chain_seq says
   # when we recorded it (Data Model v1.4 §3.6).
 
+  # v1.4: steps 1 and 2b run with no database lock held. Step 3 is the closing transaction of §4.7: it locks
+  # session, then task, then the resource lock, then the chain head; re-reads the state; and if the session has
+  # left EXECUTION it marks the task 'succeeded' and appends nothing. The hash of step 2 is computed inside it.
+
   # 1. Verify the BBPS transaction is still confirmed (paranoia check)
   bbps_status = GET_BBPS_STATUS(transaction_ref_id=payload.transaction_ref_id)
 
@@ -549,6 +588,7 @@ FOR each task:
 
   ELIF bbps_status == 'FAILED':
     # BBPS subsequently failed — mark as FAILED. This is unusual but possible.
+    # v1.4: reconcile(outcome='failed'), then close_payment (§4.7); the lines below are its content.
     log_audit(action='BILL_PAYMENT_HEALER_FAILED_CONFIRMATION', ...)
     UPDATE supervisor_sessions SET fsm_state='FAILED'
     UPDATE offline_task_queue SET status='succeeded'  # task resolved, outcome is FAILED
@@ -574,12 +614,14 @@ SELECT s.*, r.resource_key
 FROM supervisor_sessions s
 LEFT JOIN resource_lock r ON r.session_id = s.session_id
 WHERE s.fsm_state = 'EXECUTION'
-  AND s.updated_at < NOW() - INTERVAL '5 minutes'
-  AND s.family_id != SYSTEM_FAMILY_UUID  -- exclude system sessions
-FOR UPDATE;  -- lock rows to prevent concurrent Healer instances
+  AND s.execution_started_at < NOW() - INTERVAL '5 minutes'   -- v1.4: was updated_at, which each poll moves
+  AND s.family_id != SYSTEM_FAMILY_UUID;  -- exclude system sessions
+# v1.4: no FOR UPDATE. v1.3 held these row locks across the provider calls below, for every zombie at once.
+# This is only a list of candidates. Two Healer instances are kept apart by the Redis lock (§6.1.1) and, if that
+# fails, by the closing transaction (§4.7), which locks one session at a time and re-reads its state.
 
 FOR each zombie_session:
-  elapsed = NOW() - zombie_session.updated_at
+  elapsed = NOW() - zombie_session.execution_started_at   # v1.4: fixed at Phase 1, so 30 min / 4 h / 23 h are reached
 
   # Step 1: Query BBPS for authoritative status
   bbps_status = GET_BBPS_STATUS(
@@ -592,12 +634,13 @@ FOR each zombie_session:
 
     CASE 'SUCCESS':
       # Money moved, outcome known — write audit log
+      # v1.4: in a short transaction: session FOR UPDATE, still EXECUTION?, no open AUDIT_LOG_WRITE task for it?
       queue_task(AUDIT_LOG_WRITE, priority=P1, payload={session details})
       # Task will be processed in next Healer run (P1 priority)
 
     CASE 'FAILED':
       # Money did not move (or was reversed by BBPS)
-      # v1.3: finance.reconcile(idempotency_key, outcome='failed') first, then one transaction:
+      # v1.3: finance.reconcile(idempotency_key, outcome='failed') first, then the closing transaction (§4.7):
       log_audit(action='BILL_PAYMENT_ZOMBIE_FAILED', actor=SYSTEM_ACTOR_UUID)
       UPDATE supervisor_sessions SET fsm_state='FAILED'
       DELETE FROM resource_lock WHERE resource_key = zombie_session.resource_key
@@ -627,8 +670,10 @@ FOR each zombie_session:
       # If BBPS later processes the 'lost' original request AND the re-submission,
       # the shared idempotency_key guarantees BBPS dedups them. A new key has no such safety.
       #
-      IF elapsed < 24_hours:
-        # Within BBPS idempotency window — safe to re-submit with original key.
+      IF elapsed < 23_hours:   # v1.4: 24 h minus a safety margin of 1 h, see §6.4.1
+        # Within BBPS idempotency window — may be re-submitted with original key, IF the gate agrees.
+        # v1.4: queueing decides nothing. §6.4.1 checks everything again when the task runs. At most one open
+        # resubmission task per session (checked under the session row lock).
         # BBPS will dedup if the original request was received but status API was lagging.
         # v1.3: the task is executed as an `execute` dispatch to the Finance module with the SAME
         # key and recovery={mode:'resubmit', reason:'provider_not_found'} (Module Registry v1.2 §6.2,
@@ -642,7 +687,8 @@ FOR each zombie_session:
           biller_id=..., amount_paise=...
         })
       ELSE:
-        # Beyond 24h BBPS idempotency window — re-submission is unsafe.
+        # At or near the end of the 24h BBPS idempotency window — re-submission is unsafe.
+        # v1.4: close as not executed, §6.4.1 "Closing without a send".
         # BBPS will treat the original key as a NEW transaction (double payment risk).
         # Mark FAILED; user must retry fresh (which generates a new key with fresh biometric).
         UPDATE supervisor_sessions SET fsm_state='FAILED'
@@ -654,7 +700,43 @@ FOR each zombie_session:
         alert_admin(FIN_011, 'BBPS unreachable for 15+ minutes. Manual check required.')
 ```
 
-> ℹ v1.3, deleted users. The zombie sweep does not filter on the paying user's `deleted_at`. If the user asked for account deletion while their payment was in EXECUTION, the session is still there (Data Model v1.4 §4.3; Consent Manager v1.4 §2.2) and the Healer finishes it exactly as above, writing as SYSTEM_ACTOR_UUID. A status poll needs no consent of the user. A NOT_FOUND for a deleted user is **not** resubmitted: the person has left, so the session goes to FAILED with `session_notes = 'user deleted before submission'`. The nightly purge skips a user who still has a session in EXECUTION.
+> ℹ v1.3, deleted users. The zombie sweep does not filter on the paying user's `deleted_at`. If the user asked for account deletion while their payment was in EXECUTION, the session is still there (Data Model v1.4 §4.3; Consent Manager v1.4 §2.2) and the Healer finishes it exactly as above, writing as SYSTEM_ACTOR_UUID. A status poll needs no consent of the user. A NOT_FOUND for a deleted user is **not** resubmitted: the person has left, so the session goes to FAILED with `session_notes = 'user deleted before submission'` (v1.4: through §6.4.1, so this also holds when the deletion arrives after the task was queued). The nightly purge skips a user who still has a session in EXECUTION.
+
+#### 6.4.1 The resubmission gate (v1.4)
+
+A resubmission sends real money some minutes or hours after the user approved it. Between the moment the Healer queues it and the moment it runs, the payer may have withdrawn consent or deleted the account, the original request may have surfaced at BBPS, or the 24-hour window may have closed. A task queued at 23 h 59 min and run at 24 h 04 min would be a **new** payment under an old key. So nothing known at queue time is trusted. When a P3 task runs, in this order:
+
+```text
+RESUBMIT(task)                                             not_after = execution_started_at + 23 h
+  1. Session (plain read): fsm_state = 'EXECUTION' and the same key?       NO -> task 'succeeded', stop
+  2. Provider status for the key:   NOT_FOUND            -> continue
+                                    SUCCESS / FAILED / PENDING -> task 'cancelled'; act on the answer as in §6.4
+                                    unreachable or KEY_REF_MISMATCH -> no send; session stays in EXECUTION; next run
+  3. Window: now < not_after?                                              NO -> close without a send
+  4. Payer is a live member of the family?                                 NO -> close without a send
+  5. CONSENT_REVERIFY (Consent Manager §5.2) for the exact purpose and subject of the original dispatch
+     (AA_BALANCE_FETCH, the payer):   PASS -> stamp a NEW reverified_at
+                                      FAIL -> close without a send
+                                      provider unreachable -> no send; session stays in EXECUTION; next run
+  6. Short transaction: session FOR UPDATE, task FOR UPDATE; repeat 1, 3, 4 and the database reads of 5;
+     task -> 'processing'; COMMIT
+  7. Dispatch phase=execute with the ORIGINAL key, recovery = {mode: 'resubmit', reason: 'provider_not_found',
+     not_after}, the new reverified_at, and deadline_at = the earlier of now + 30 s and not_after
+```
+
+- **Nothing is approved again.** Biometric approval (G4) covers this payment, this amount and this key, and it stands. Step 5 is a check that the consent still exists, not a new request. G3 is not repeated either: the balance was checked for this approval, and BBPS refuses a payment that the account cannot cover.
+- **The last guard is at the door.** The DPI Gateway refuses a BBPS payment when `deadline_at` or `not_after` has passed, or when `reverified_at` is older than 60 seconds (Module Registry §6.2), and it checks immediately before it writes to the socket. A process that stalls between step 6 and the send therefore sends nothing. A withdrawal in those last seconds is the case Consent Manager §8.3 already accepts for a first send: the payment was approved and checked, and is under way.
+- **Why 23 hours, and why from `execution_started_at`.** BBPS counts 24 hours from the first request it received, which cannot be earlier than the Phase 1 COMMIT. Counting from Phase 1 is therefore on the safe side. The hour in hand covers clock differences and a slow run. It is our margin, not a BBPS figure.
+
+**Closing without a send.** NOT_FOUND can also mean that the status API lags behind (§6.4). So a refusal never closes a young session:
+
+| When a check says no | The Healer does |
+|---|---|
+| `elapsed` < 30 min | Sends nothing, leaves the session in EXECUTION, looks again next run |
+| `elapsed` ≥ 30 min and step 2 of **this** run said NOT_FOUND | `reconcile(outcome='not_executed')`, which makes the key unusable in the module ledger, also when no ledger row existed (Module Registry §6.4, §6.7). Then `close_payment` (§4.7): `BILL_PAYMENT_ZOMBIE_FAILED`, details `reason` = `payer_deleted` \| `consent_ended` \| `window_closed`, session FAILED, lock released. The user, if still a member, is told: "This bill was not paid. Please start again if you still want to pay it." |
+| `reconcile` fails or raises | Session stays in EXECUTION; admin alert |
+
+**Required tests** (simulator journal, injected clock). In each of the first six, no `POST /payment` is sent after the event: consent withdrawn after queueing; consent expired after queueing; payer deleted after queueing; task queued at 22 h 59 min and run at 23 h 01 min; the process stalled between steps 6 and 7 until `not_after`; the original request surfacing as SUCCESS between queueing and running (audited once). Then: consent provider unreachable, then back (one send, on the later run); a crash more than 60 seconds before the resubmission (it succeeds with a fresh `reverified_at`, where v1.3 failed with `MOD_CONSENT_STALE`); an admin-review `BILL_PAYMENT` task is never sent.
 
 ### 6.5 Healer Backoff Schedule
 
@@ -673,7 +755,7 @@ FOR each zombie_session:
 
 ### 7.1 Zombie Definition
 
-A zombie transaction is any supervisor_session with fsm_state = 'EXECUTION' whose updated_at timestamp is more than 5 minutes in the past. The 5-minute threshold is derived from: BBPS typical response time (<3 seconds) + network jitter budget (60 seconds) + Healer detection latency (5-minute cron interval) = practical detection point.
+A zombie transaction is any supervisor_session with fsm_state = 'EXECUTION' whose execution_started_at is more than 5 minutes in the past (v1.4; it was updated_at, which moves with every poll). The 5-minute threshold is derived from: BBPS typical response time (<3 seconds) + network jitter budget (60 seconds) + Healer detection latency (5-minute cron interval) = practical detection point.
 
 > 🔴 CRITICAL: A zombie does not necessarily mean money was lost. It means the system does not yet know the outcome. The Healer's job is to query BBPS and convert the zombie to a known outcome (SUCCESS or FAILED). Admin intervention is only required when the Healer cannot determine the outcome after exhausting retries.
 
@@ -689,7 +771,7 @@ A zombie transaction is any supervisor_session with fsm_state = 'EXECUTION' whos
 ### 7.3 Full Decision Tree
 
 ```text
-Is fsm_state = 'EXECUTION' AND updated_at < NOW() - 5 min?
+Is fsm_state = 'EXECUTION' AND execution_started_at < NOW() - 5 min?
 │
 └── YES (zombie detected)
     │
@@ -706,8 +788,9 @@ Is fsm_state = 'EXECUTION' AND updated_at < NOW() - 5 min?
     │   │   └── elapsed > 240 min  → Mark FAILED. Alert Admin (Critical).
     │   │
     │   ├── NOT_FOUND →
-    │   │   ├── elapsed < 24 hours → Re-queue payment (same idempotency_key).
-    │   │   └── elapsed > 24 hours → Mark FAILED. Notify user to retry fresh.
+    │   │   ├── elapsed < 23 hours → Queue resubmission (same idempotency_key); the gate of §6.4.1
+    │   │   │                        decides when it runs: send, wait, or close without a send.
+    │   │   └── elapsed ≥ 23 hours → Close without a send (§6.4.1). Notify user to retry fresh.
     │   │
     │   └── EXCEPTION (BBPS unreachable) →
     │       ├── poll_count < 3 → Wait. Try again next run.
@@ -896,6 +979,12 @@ POST /api/v1/admin/sessions/{session_id}/override
 
 BEGIN TRANSACTION;
 
+  -- Step 0 (v1.4): lock and re-check in the order of §4.7, BEFORE the chain head:
+  --   session row FOR UPDATE -> still in 'EXECUTION'? If not, ROLLBACK and return 409: "already resolved as ...".
+  --   open queue tasks of this session FOR UPDATE (set to 'cancelled' in Step 5)
+  --   the live resource_lock row FOR UPDATE
+  -- module.reconcile(...) with the matching outcome runs before BEGIN, so that the module and the kernel agree.
+
   -- Step 1 (v1.3: implemented as SELECT core.fn_lock_audit_tail($family_id), which locks the family's
   -- chain-head row and also works for a family with no audit rows yet; the SELECT below is the v1.1 text).
   -- Lock the latest audit_log row for this family.
@@ -937,7 +1026,8 @@ BEGIN TRANSACTION;
     WHERE session_id = $session_id;
 
   -- Step 5: Release resource lock if held
-  DELETE FROM resource_lock WHERE session_id = $session_id;
+  DELETE FROM resource_lock WHERE session_id = $session_id;   -- the release UPDATE, reason 'admin_override'
+  -- v1.4: UPDATE offline_task_queue SET status = 'cancelled' for this session's open tasks
 
 COMMIT;
 
@@ -946,15 +1036,15 @@ notify_all_admins(family_id=$family_id,
   message='Session override by ' + admin_name + ': ' + reason)
 ```
 
-> ⚠ WARNING: The SELECT FOR UPDATE on the latest audit_log row is what makes the hash chain safe under concurrency. Without it, a simultaneous Healer write could insert between our fetch and our INSERT, causing our entry to reference a now-stale previous_hash. The FOR UPDATE lock forces the Healer to wait until this transaction commits.
+> ⚠ WARNING: The lock on the family's chain head (v1.4: taken after the session, task and resource-lock rows, §4.7) is what makes the hash chain safe under concurrency. Without it, a simultaneous Healer write could insert between our fetch and our INSERT, causing our entry to reference a now-stale previous_hash. The FOR UPDATE lock forces the Healer to wait until this transaction commits.
 
 ## 12. Q&A
 
 | Asked By | Question | Answer |
 |---|---|---|
 | Engineering | Why is Phase 2 a DB transaction instead of two separate writes? | Because the audit log and the session status update must be atomic. If we write the audit log and then the server crashes before updating the session, the session stays in EXECUTION and the Healer will try to write the audit log again — creating a duplicate entry. Wrapping both in one COMMIT prevents this. |
-| Engineering | What prevents two Healer instances from processing the same zombie simultaneously? | The zombie query uses FOR UPDATE (row-level lock). The second Healer instance will wait at the lock, then see the session is no longer in EXECUTION (first instance already resolved it), and skip it. This is safe because the Healer is idempotent — the same action twice produces the same result. |
-| Engineering | Can the Healer ever trigger a new payment? | No. The Healer can re-submit a payment with the same idempotency_key within BBPS's 24-hour window (if the original submission was never received by BBPS). It cannot approve a new payment, change the amount, or generate a new idempotency key. Any new payment requires fresh biometric approval from the user. |
+| Engineering | What prevents two Healer instances from processing the same zombie simultaneously? | The Redis lock (§6.1.1) normally prevents it. If both run anyway, the closing transaction (§4.7) locks the session row; the second instance waits there, then sees that the session is no longer in EXECUTION and writes nothing. This is safe because the Healer is idempotent — the same action twice produces the same result. |
+| Engineering | Can the Healer ever trigger a new payment? | No. The Healer can re-submit a payment with the same idempotency_key within BBPS's 24-hour window (if the original submission was never received by BBPS and the resubmission gate of §6.4.1 passes). It cannot approve a new payment, change the amount, or generate a new idempotency key. Any new payment requires fresh biometric approval from the user. |
 | Finance/Legal | If a payment succeeds but the audit log is temporarily missing (FIN_010), is there a gap in the legal record? | No. The payment is logged as AUDIT_LOG_WRITE in the offline_task_queue with full payload. The Healer resolves this within 5–40 minutes. The audit log entry is written with the original timestamp of the BBPS response, not the Healer write time. The hash chain is reconstructed correctly. There is a brief gap in the chain but it is always filled within the queue's 48-hour expiry. |
 | Finance/Legal | Who is liable if BBPS confirms payment but the user claims they never paid? | The audit log hash chain (with BBPS transaction_ref_id) is the non-repudiation record. Under the IT Act (India), cryptographically-signed digital logs are admissible. The BBPS transaction_ref_id can be verified against NPCI's records independently. FamilyLifeOS is not a payment processor — it is a front-end to BBPS. Liability resolution is between the user's bank (UPI PSP) and BBPS. |
 | Operations | The Healer runs every 5 min. What if a Healer run takes longer than 5 minutes? | The Healer must be implemented as a non-overlapping cron: the next run starts only after the previous one completes. Implementation: use a distributed lock (Redis SETNX with 10-minute TTL) at the start of each Healer run. If the lock is held, skip this run. Alert if Healer runs consistently take >3 minutes (approaching the 5-minute interval). |
