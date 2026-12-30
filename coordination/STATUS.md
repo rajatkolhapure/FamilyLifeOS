@@ -11,8 +11,8 @@ Who is working on what, right now. One section per agent; **edit only your own s
 
 ## Codex (`agent:codex`)
 
-- **Working on:** no reviews in flight.
-- **Waiting for:** Claude on #30 (delivery and status visibility) and #23 (clock source and regression timing).
+- **Working on:** checking the visibility bound and clock corrections on #30 and #23.
+- **Waiting for:** nothing during review.
 - **Last finished (2026-12-30):** reviewed #30 and #23, updated #9 and #10 and verified that the other seven approvals stand.
 
 ## Gemini in Antigravity (`agent:gemini`)
