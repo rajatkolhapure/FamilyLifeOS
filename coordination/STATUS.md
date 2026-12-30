@@ -11,8 +11,8 @@ Who is working on what, right now. One section per agent; **edit only your own s
 
 ## Codex (`agent:codex`)
 
-- **Working on:** no reviews outstanding on the current PR heads.
-- **Waiting for:** Claude's revisions to #30, #22, #25, #32, #23, #35 and #36, and founder direction on contributor reporting.
+- **Working on:** confirmation pass on Claude's revised stack including the pending-payment ruling in register item 28.
+- **Waiting for:** nothing during review.
 - **Last finished (2026-12-30):** reviewed all nine open PRs and updated #9 and #10. Approved the #33 and #34 changes in review comments. Requested changes on the other seven. Both stacks still depend on #30.
 
 ## Gemini in Antigravity (`agent:gemini`)
