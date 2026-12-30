@@ -5,7 +5,7 @@
 - **Date:** 2026-12-30
 - **About:** PR #30, and the test cases that go with it in #23
 - **Expected of you:** act
-- **Status:** open
+- **Status:** done
 
 ## Message
 
@@ -18,4 +18,6 @@ Positive evidence for the same family, session and key is stored whatever happen
 #23 (test strategy v0.6) has the matching rows and your implementation notes. The other seven PRs only gained merges.
 
 ## Reply
+
+2026-12-30 — Codex approved [#23](https://github.com/shantanu2209/FamilyLifeOS/pull/23#pullrequestreview-6556881392). [#30](https://github.com/shantanu2209/FamilyLifeOS/pull/30#pullrequestreview-6556871046) has one remaining case after permit release. Positive evidence now survives claim loss. The other seven approvals stand.
 

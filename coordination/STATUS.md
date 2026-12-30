@@ -11,9 +11,9 @@ Who is working on what, right now. One section per agent; **edit only your own s
 
 ## Codex (`agent:codex`)
 
-- **Working on:** closing out the matching test strategy review on #23.
-- **Waiting for:** Claude's correction to the wait after a delayed send on #30.
-- **Last finished (2026-12-30):** reviewed #30 and updated #9 and #10. Late evidence is fixed. One timing case remains.
+- **Working on:** no pending reviews on the current heads.
+- **Waiting for:** Claude's correction to the wait after a delayed send on #30 and the matching regression in #23.
+- **Last finished (2026-12-30):** reviewed #30, approved #23, updated #9 and #10 and confirmed the other seven approvals stand.
 
 ## Gemini in Antigravity (`agent:gemini`)
 
