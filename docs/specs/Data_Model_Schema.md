@@ -597,9 +597,13 @@ CREATE TABLE supervisor_sessions (
   healer_poll_count INTEGER       NOT NULL DEFAULT 0,
 
   -- v1.5: when Phase 1 committed (FTS §4.2). Written once, in that transaction, and never updated: every elapsed
-  -- time in the Healer (zombie age, the 4-hour limit, the provider's 24-hour window) counts from here. updated_at
+  -- time in the Healer (zombie age, the 4-hour alert, the provider's 24-hour window) counts from here. updated_at
   -- cannot serve, because each Healer poll changes the row and so moves it.
   execution_started_at TIMESTAMPTZ,
+
+  -- v1.5: when the provider first reported this payment (any status but NOT_FOUND). Written once, never cleared.
+  -- After it is set, a NOT_FOUND is a contradiction: the Healer neither resends nor closes (FTS §7.4).
+  provider_seen_at  TIMESTAMPTZ,
 
   -- Operational note set by the Healer or an Admin override (FTS §6.4, §11.3). Never PII.  [v1.3]
   session_notes     TEXT,
@@ -1698,7 +1702,7 @@ The DPDP Act 2023 requires that a person's data is erased once they ask, except 
 - User requests deletion → the service sets `users.deleted_at = NOW()`, revokes all consent_handles immediately, and performs the §4.3 responsibilities.
 - User receives confirmation: 'Your account will be fully deleted within 24 hours.'
 - Nightly purge job (01:00 IST), for every user with `deleted_at < NOW() - INTERVAL '24 hours' AND purged_at IS NULL`, in one transaction per user:
-  1. **Wait if money is unsettled.** If the user has a session in `EXECUTION`, skip this user tonight; the Healer resolves such sessions within minutes to hours (FTS §6–7). Everything else about the person is already inaccessible because every query filters `deleted_at IS NULL`.
+  1. **Wait if money is unsettled.** If the user has a session in `EXECUTION`, skip this user tonight; the Healer usually resolves such sessions within minutes to hours (FTS §6–7). v1.5: a payment that BBPS keeps reporting as pending stays open until BBPS or an admin settles it (FTS §7.4), so the erasure can wait longer than 24 hours; the admin is alerted every day until then. Everything else about the person is already inaccessible because every query filters `deleted_at IS NULL`.
   2. **Delete personal child rows, by name:** `device_registry` (push tokens), `family_relationships` (both directions), `proxy_assignments` (as proxy and as managed), terminal `supervisor_sessions` that no `resource_lock` row references, `offline_task_queue` rows in a terminal status, and the user's rows in each module schema through that module's `purge_user(family_id, user_id)` SDK hook (Module Registry §6.7).
   3. **Keep the evidence, emptied of personal data:** `audit_log` rows (append-only, 7 years, NFR §5); `consent_records` rows where this user is subject, parent, proxy or re-confirmer (proof of what was consented to and by whom); `consent_handles` rows, erased in place; `resource_lock` history (7 days); `family_module_activations.activated_by`. Two statements do the emptying (v1.5):
      - `granted_scope` becomes `'{}'` only on records whose **subject** is this user. A record this user granted as a parent or proxy belongs to somebody who is still here, and their scope is needed at the next CONSENT_REVERIFY.
@@ -2020,6 +2024,7 @@ Still no database, so these too are edits to what V001 will contain. "PR #30 f2"
 | 39 | Limits of the hash stated, with checks for the columns it leaves out; floats rejected in `details` | §3.6, §6.1 | PR #30 f7 |
 | 40 | Seed phone numbers that cannot be dialled | §8 | PR #30 f8 |
 | 41 | Task types `CONSENT_REVOKE` and `MODULE_HOOK` | §3.9 | Found while applying f2 |
+| 42 | `supervisor_sessions.provider_seen_at` | §3.7 | Founder ruling 2026-12-30, register item 28; FTS v1.4 §7.4 |
 
 Dependent documents updated in the same pull request: Consent Manager v1.5, Module Registry v1.3, Financial Transaction Safety v1.4, AGENTS.md invariants 13, 16, 17, 19, 22 and 24.
 
