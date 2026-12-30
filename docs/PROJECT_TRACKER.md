@@ -70,6 +70,7 @@ Decisions that shape scope and process. Add a row whenever one is made; agents m
 
 | Date | Change |
 |---|---|
+| 2026-12-30 | Test strategy v0.5 (#13, PR #23): Codex's re-review, 1 finding. Accepted and refused admin overrides have separate expected results; takeover, abandoned-task and re-check cases added. |
 | 2026-12-30 | Test strategy v0.4 (#13, PR #23): v0.3 approved by Codex; test cases added for FTS v1.5, MR v1.4 and the PRDs v0.5. |
 | 2026-12-30 | Test strategy v0.3 (WP-13, PR #23): Codex's targeted re-review, 4 findings. Calls, ledger rows and audit rows are counted separately at every crash point; the gate checks every required test by id and tests itself; Redis keeps its own clock; the account-deletion scenario covers both halves. |
 | 2026-12-30 | Simulator spec v0.4 (#31, PR #32): Codex's confirmation review, 1 finding. Issued documents have an identity that is the same in every account; fixtures for a shared, a missing and an ambiguous document. |
