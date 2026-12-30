@@ -25,3 +25,11 @@ archive/
 
 # Scratch directory for local experiments and prompt delegation
 scratch/
+
+# Test and lint output
+.coverage
+coverage.xml
+.pytest_cache/
+.ruff_cache/
+.import_linter_cache/
+test-results/

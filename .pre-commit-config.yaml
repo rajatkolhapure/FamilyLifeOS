@@ -1,0 +1,27 @@
+# Hooks run the versions pinned in uv.lock, so a local run and CI cannot disagree.
+# Install once with: uv run pre-commit install
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --frozen ruff check --fix
+        language: system
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --frozen ruff format
+        language: system
+        types_or: [python, pyi]
+      - id: import-contracts
+        name: import contracts
+        entry: uv run --frozen lint-imports
+        language: system
+        pass_filenames: false
+        files: ^(familylifeos|modules)/|^pyproject\.toml$
+      - id: no-dynamic-imports
+        name: no dynamic imports in modules
+        entry: uv run --frozen python tools/check_importlib.py
+        language: system
+        pass_filenames: false
+        files: ^modules/
