@@ -1,3 +1,9 @@
+<!--
+Contributing from outside the project? Delete everything below this comment and write three things:
+what changed, why, and how you tested it. Add "Closes #" and the issue number. Use made-up data only.
+
+The rest is for work on the core.
+-->
 Closes #<issue>
 
 **Author agent:** agent:<claude|codex|gemini> · **Requested reviewer:** agent:<different agent> · **WP:** WP-<id>

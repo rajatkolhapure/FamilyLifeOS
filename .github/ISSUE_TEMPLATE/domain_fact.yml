@@ -1,0 +1,27 @@
+name: A fact is wrong
+description: You know Account Aggregator, BBPS, ABDM, DigiLocker, ONDC, Bhashini, the law or a language, and a document gets it wrong.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. Please post nothing real about you or anyone else, and nothing your employer keeps confidential.
+  - type: input
+    id: where
+    attributes:
+      label: Which document and section?
+      placeholder: Runbook_DPI_Rate_Limits.md, section 1, the BBPS row
+    validations:
+      required: true
+  - type: textarea
+    id: correction
+    attributes:
+      label: What does it say, and what is right?
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Where can we check it?
+      description: A public link and its date, if there is one. "I worked on this" is fine too, if you say so.
+    validations:
+      required: true

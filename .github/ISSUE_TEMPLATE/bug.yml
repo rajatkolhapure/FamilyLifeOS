@@ -1,0 +1,19 @@
+name: Something is broken
+description: The demo, a test, a tool or a document doesn't do what it says.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. Please post nothing real about you or anyone else: no names, numbers, bills, records or keys.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+      description: For a command, paste the command and the part of the output that shows the problem. Take out names, folder paths, keys and passwords first.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      placeholder: Windows 11 with Docker Desktop, macOS 26, Ubuntu 24.04 …

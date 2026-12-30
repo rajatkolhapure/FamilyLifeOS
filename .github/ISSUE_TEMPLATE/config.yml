@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem or real personal data
+    url: https://github.com/shantanu2209/FamilyLifeOS/security/advisories/new
+    about: Goes to the maintainers only. Please don't use a public issue for this.

@@ -1,6 +1,10 @@
 # FamilyLifeOS
 
-An India-first, agentic family operating system: a digital Chief of Staff for a household, built natively on India's Digital Public Infrastructure (Account Aggregator, BBPS, ABHA/ABDM, DigiLocker, ONDC, Bhashini). Specialised worker agents are orchestrated by a Supervisor state machine; the family, not the individual, is the atomic unit.
+Running an Indian household means bills, medicines, documents, school dates and an elderly parent's appointments, spread across a dozen apps that each know one person. FamilyLifeOS is a design for one assistant that serves the whole family and never pays a bill or shares a record without a person saying yes.
+
+It is built on India's public digital infrastructure (Account Aggregator, BBPS, ABHA/ABDM, DigiLocker, ONDC and Bhashini). A supervisor plans each request and hands it to a specialist module, and strict rules cover consent, payments and who may see what.
+
+**It is not an app you can use yet.** It connects to no real bank, biller or hospital, and the family in its examples is made up.
 
 **Status:** specifications, plans and one runnable demo of the database design; no product code yet. Portfolio-first scope: the kernel and one end-to-end bill-payment slice against DPI simulators, then a second slice for a managed profile's medication reminders. Where the project stands today: [project tracker → Current state](docs/PROJECT_TRACKER.md). What is being worked on: the [project board](https://github.com/users/shantanu2209/projects/2).
 
@@ -16,9 +20,13 @@ uv run python -m familylifeos.devtools demo
 
 The demo starts a throwaway PostgreSQL 15, builds the database from the SQL printed in the [Data Model](docs/specs/Data_Model_Schema.md), shows a made-up family and who may see what, then edits a logged payment to show the audit check catching it. `uv run pytest` runs the tests.
 
-## Working here
+## Take part
 
-Start with [AGENTS.md](AGENTS.md). It is the single set of instructions for humans and for every AI agent (Claude Code, Codex, Gemini in Antigravity) and lists the reading order, the non-negotiable invariants, the technology decisions and the known gaps. [coordination/README.md](coordination/README.md) is the working protocol: issues, labels, branches, cross-agent reviews, a status file and per-agent inboxes. The three agents' roles are in both (AGENTS.md §6).
+[CONTRIBUTING.md](CONTRIBUTING.md) says what helps today and how to send a change. You don't need to read the specs first, and you don't need to write code.
+
+## How the project works
+
+Work on the core starts with [AGENTS.md](AGENTS.md): the reading order, the non-negotiable invariants, the technology decisions and the known gaps. [coordination/README.md](coordination/README.md) is the working protocol for issues, branches and reviews.
 
 ## Documents
 
@@ -42,6 +50,12 @@ All foundational documents are in the repository as of 2026-09-16; the Core PRD,
 `tools/agent-local.ps1` and `tools/codex-config.example.toml` are an optional manual harness for running a local Ollama model through Codex CLI. Local models are not part of the agent roster; Gemini orchestrates them inside Antigravity (AGENTS.md §6). What to install on the PC: [docs/reference/Workstation_Setup.md](docs/reference/Workstation_Setup.md).
 
 `tools/docs_index.py`, `tools/living_docs_check.py` and `tools/board_sync.py` keep the living documents honest: the first generates `docs/INDEX.md`, the second fails the build when status or plans are duplicated or go stale, the third sets the project board from issue state and labels.
+
+## Licence
+
+Copyright 2026 Shantanu Chaudhary. The code and documents here are under the [Apache License 2.0](LICENSE): you may use, change and share them, commercially too, if you keep the notices.
+
+Every module stays free. Payment approval, consent, the audit log and safety alerts also stay free, always: they protect every family and will never be premium. Premium features may come later as separate additions, and nothing in this repository will depend on them.
 
 ## Archive
 

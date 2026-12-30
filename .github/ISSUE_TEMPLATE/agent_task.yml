@@ -7,6 +7,8 @@ body:
     attributes:
       value: |
         One issue = one unit of work for one agent. Read `coordination/README.md` for the protocol and `AGENTS.md` for the rules.
+
+        This page is public. Use made-up data only: no real names, numbers, bills, records or keys.
   - type: input
     id: wp
     attributes:
