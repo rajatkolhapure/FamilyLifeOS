@@ -12,9 +12,9 @@ This is the only list of document versions and statuses in the repository. To ch
 | [FamilyLifeOS — Master Context & Foundational Blueprint](strategy/Master_Context.md) | v2.1 | Canonical | 2026-09-17 | CANONICAL — v2.1 (v2.0 blueprint with four back-annotations; portfolio-first mode in force) |
 | [Master Product Requirement Document (PRD): Holistic LifeOS](strategy/Master_PRD.md) | v2.1 | Reference | 2026-01 | REFERENCE — Master PRD v2.1 (India Stack Integrated) |
 | [PRD: FamilyLifeOS Core (The Micro-Kernel)](strategy/PRD_FamilyLifeOS_Core.md) | v2.2 | Canonical | 2026-09-17 | CANONICAL — v2.2 (v2.1 plus specification map, three error scenarios and three annotations) |
-| [PRD: Financial Command Center (module `finance`)](strategy/PRD_Module_Finance.md) | v0.3 | Draft, in review | 2026-09-21 | DRAFT v0.3 — Codex's review of v0.2 applied; Codex's targeted re-review pending |
+| [PRD: Financial Command Center (module `finance`)](strategy/PRD_Module_Finance.md) | v0.4 | Draft, in review | 2026-12-30 | DRAFT v0.4 — Codex's targeted re-review of v0.3 (3 findings) applied; confirmation pending |
 | [PRD: Health & Wellness (module `health`)](strategy/PRD_Module_Health.md) | v0.3 | Draft, in review | 2026-09-21 | DRAFT v0.3 — Codex's review of v0.2 applied; Codex's targeted re-review pending |
-| [PRD: Secure Vault (module `secure_vault`)](strategy/PRD_Module_Secure_Vault.md) | v0.3 | Draft, in review | 2026-09-21 | DRAFT v0.3 — Codex's review of v0.2 (8 findings) applied; Codex's targeted re-review pending |
+| [PRD: Secure Vault (module `secure_vault`)](strategy/PRD_Module_Secure_Vault.md) | v0.4 | Draft, in review | 2026-12-30 | DRAFT v0.4 — Codex's targeted re-review of v0.3 (2 findings) applied; confirmation pending |
 | [Roadmap: FamilyLifeOS Portfolio Build](strategy/Roadmap.md) | v0.3 | Draft | 2026-09-17 | DRAFT v0.3 — sequence-only plan, no dates or capacity assumptions (founder ruling 2026-09-17) |
 | [Holistic LifeOS: The Vision & Strategic Journey](strategy/Vision_Journey.md) | — | Reference | 2026-01 | REFERENCE — strategic white paper |
 | [Vision Parking Lot: Future Capabilities of FamilyLifeOS](strategy/Vision_Parking_Lot.md) | v2.0 | Reference | 2026-02-13 | REFERENCE — v2.0 (Strategic Backlog, Phase 3+) |
@@ -23,14 +23,14 @@ This is the only list of document versions and statuses in the repository. To ch
 
 | Document | Version | State | Last content change | Status line |
 |---|---|---|---|---|
-| [Data Model Schema](specs/Data_Model_Schema.md) | v1.4 | Revision in review | 2026-09-21 | v1.4 — REVISION IN REVIEW (Codex round-2 findings applied; re-freezes after Codex's targeted re-review), Ph… |
+| [Data Model Schema](specs/Data_Model_Schema.md) | v1.5 | Revision in review | 2026-12-30 | v1.5 — REVISION IN REVIEW (findings of Codex's targeted re-review applied; re-freezes when Codex confirms t… |
 | [Non-Functional Requirements (NFR) Specs: FamilyLifeOS](specs/NFR_Specs.md) | v2.2 | Canonical | 2026-09-17 | CANONICAL — v2.2 (adds scalability, disaster recovery, degradation order and threat-model sections; portfol… |
-| [Tech Spec: Consent Manager](specs/Tech_Spec_Consent_Manager.md) | v1.4 | Frozen, in review | 2026-09-21 | v1.4 — REVISION IN REVIEW (Codex round-2 findings applied to §2.2, §2.5, §2.6, §3.2, §4.2–4.4, §5.2, §7.2;… |
-| [Tech Spec: Financial Transaction Safety](specs/Tech_Spec_Financial_Transaction_Safety.md) | v1.3 | Revision in review | 2026-09-21 | v1.3 — REVISION IN REVIEW (change-controlled edits to §4, §5.3, §6 and §11.3 from Codex review round 2; the… |
-| [Tech Spec: Module Registry & Agent Communication Contract](specs/Tech_Spec_Module_Registry.md) | v1.2 | Revision in review | 2026-09-21 | v1.2 — REVISION IN REVIEW (Codex round-2 findings applied; freezes after Codex's targeted re-review), Phase 1 |
-| [Tech Spec: DPI Simulator Architecture](specs/Tech_Spec_Simulator_Architecture.md) | v0.2 | Draft, in review | 2026-09-21 | DRAFT v0.2 — Codex's review of v0.1 (8 findings) applied; Codex's targeted re-review pending |
+| [Tech Spec: Consent Manager](specs/Tech_Spec_Consent_Manager.md) | v1.5 | Frozen, in review | 2026-12-30 | v1.5 — REVISION IN REVIEW (v1.4 applied Codex's round-2 findings; v1.5 applies the targeted re-review to §2… |
+| [Tech Spec: Financial Transaction Safety](specs/Tech_Spec_Financial_Transaction_Safety.md) | v1.4 | Revision in review | 2026-12-30 | v1.4 — REVISION IN REVIEW (change-controlled edits to §4, §5, §6, §7 and §11.3 from Codex's targeted re-rev… |
+| [Tech Spec: Module Registry & Agent Communication Contract](specs/Tech_Spec_Module_Registry.md) | v1.3 | Revision in review | 2026-12-30 | v1.3 — REVISION IN REVIEW (Codex's targeted re-review findings applied; freezes when Codex confirms them),… |
+| [Tech Spec: DPI Simulator Architecture](specs/Tech_Spec_Simulator_Architecture.md) | v0.3 | Draft, in review | 2026-12-30 | DRAFT v0.3 — Codex's targeted re-review of v0.2 (3 findings) applied; confirmation pending |
 | [Tech Spec: Supervisor State Machine & Data Policies](specs/Tech_Spec_Supervisor_State_Machine.md) | v2.1 | Frozen | 2026-02-13 | CANONICAL — v2.1 (Phase 1, Launch Ready); implementation depth added by the frozen P0 specs |
-| [Test Automation Strategy](specs/Test_Automation_Strategy.md) | v0.2 | Draft, in review | 2026-09-21 | DRAFT v0.2 — Codex's review of v0.1 (8 findings) applied; Codex's targeted re-review pending |
+| [Test Automation Strategy](specs/Test_Automation_Strategy.md) | v0.3 | Draft, in review | 2026-12-30 | DRAFT v0.3 — Codex's targeted re-review of v0.2 (4 findings) applied; confirmation pending |
 
 ## Runbooks
 
