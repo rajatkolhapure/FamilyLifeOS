@@ -1,6 +1,6 @@
 # Tech Spec: Module Registry & Agent Communication Contract
 
-> **Status:** v1.6 — REVISION IN REVIEW (Codex's follow-up findings applied; freezes when Codex confirms them), Phase 1 · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
+> **Status:** FROZEN — v1.6 (Phase 1; approved by Codex 2026-12-30) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
 
 **Purpose:** To define the contract that makes any FamilyLifeOS module implementable: the module manifest schema, the Supervisor→Worker dispatch envelope, the Core vs. Service tier rules, and the isolation model. This document is the last Priority 0 specification of the Phase 1 Build Gate.
 
