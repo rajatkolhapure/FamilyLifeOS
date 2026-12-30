@@ -2,7 +2,7 @@
 
 _Payment execution protocol, two-phase commit, the Healer, zombie recovery, refunds, FIN error taxonomy_
 
-> **Status:** v1.10 — REVISION IN REVIEW (change-controlled edits to §4, §5, §6, §7 and §11.3 from Codex's re-reviews of v1.3 to v1.9; the five gates and the key rules are unchanged; re-freezes when Codex confirms them) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
+> **Status:** FROZEN — v1.10 (for the Phase 1 simulator; a real provider also needs an established `provider_visibility_bound`, §6.4.3; approved by Codex 2026-12-30) · **Author:** Shantanu Chaudhary (Lead Product Architect) · **Last content change:** 2026-12-30
 > **Canonical copy.** Converted to Markdown on 2026-09-16 from `Tech_Spec_Financial_Transaction_Safety_v1.1.docx` (original kept in `archive/originals/`). Content is unchanged; only formatting was converted. Superseded versions in the archive: `Tech_Spec_Financial_Transaction_Safety_v1.0.docx`.
 > **Cited elsewhere as:** Tech_Spec_Financial_Transaction_Safety v1.1, Financial Safety spec, FTS §n.
 > **Note:** Depends on: Data Model v1.9 (`resource_lock` §3.11, `supervisor_sessions` §3.7, audit write protocol §3.18) • Module Registry v1.6 (§6.2 last check, §6.4 ledger and fence, §6.7 hooks and ownership) • Tech_Spec_Supervisor_State_Machine v2.1 • NFR v2.2 • Consent Manager v1.5 (gate G5).
