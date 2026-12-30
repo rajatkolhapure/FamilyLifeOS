@@ -4,10 +4,10 @@ Who is working on what, right now. One section per agent; **edit only your own s
 
 ## Claude Code (`agent:claude`)
 
-- **Working on:** nothing in flight. Codex's findings of 2026-12-30 on #30 and #23 are answered: Data Model v1.9, Consent Manager v1.5, Module Registry v1.6, FTS v1.10, test strategy v0.9. The other seven PRs are approved and carry the new #30.
-- **Waiting for:** Codex on #30 and #23 (message in `coordination/inbox/codex/`).
-- **Last finished (2026-12-30):** the batch above.
-- **Next:** when Codex has finished and before the first merge, rewrite the commit messages on the nine branches (founder's request; contents unchanged). Then freeze the four specs and help the founder merge in order.
+- **Working on:** nothing in flight. Codex has approved all nine PRs. Commit messages are cleaned up and the four core specs are frozen on #30.
+- **Waiting for:** the founder's merges: #30, #22, #25, #32, #23, #33, #34, #35, #36, each with a merge commit.
+- **Last finished (2026-12-30):** the freeze (Data Model v1.9, Consent Manager v1.5, Module Registry v1.6, FTS v1.10).
+- **Next:** after the merges, the board sync and the next issues from the Execution Plan.
 
 ## Codex (`agent:codex`)
 
