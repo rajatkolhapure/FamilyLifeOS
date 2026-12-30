@@ -15,7 +15,7 @@ _Payment execution protocol, two-phase commit, the Healer, zombie recovery, refu
 | v1.1 | 2026-02-21 | Hardening patch (two independent reviewer rounds). Four changes: (1) §6.4 NOT_FOUND — explicit hard rule: Healer must reuse original idempotency_key, never generate new, with rationale. (2) §6.1 expanded — distributed lock promoted from Q&A to §6.1.1 (first-class algorithm); per-run processing cap added as §6.1.2; system-level circuit breaker added as §6.1.3. (3) §6.3 — AUDIT_LOG_WRITE exception block cross-references system circuit breaker at §6.1.3. (4) §11.3 — manual override now specifies SELECT FOR UPDATE on latest audit_log row + previous_hash recomputed inside same transaction to prevent hash chain corruption under concurrency. Reviewer 2: LAUNCH READINESS VERIFIED. | Shantanu Chaudhary |
 | v1.2 | 2026-09-17 | Alignment release, no protocol change: (1) `session_status` renamed to `fsm_state` throughout to match Data Model v1.3 §3.7 (Inconsistency Register item 2); the columns `intent_type`, `bbps_transaction_ref_id`, `healer_poll_count` and `session_notes` this spec uses now exist there; (2) `resource_lock` is the table of Data Model v1.3 §3.11 — `DELETE FROM resource_lock` in the code blocks below is to be read as the release UPDATE (released_at, release_reason) defined there, and `resource_lock` is only ever released, never physically deleted (§9.2 note); (3) §1.3 wording fixed: every BBPS bill payment requires biometric approval regardless of amount (gate G4); the ₹100 figure comes from FSM §2's automation-tier examples (item 9); (4) action code BILL_PAYMENT_EXECUTED confirmed as canonical in Data Model v1.3 §6 (item 7); (5) audit rows are written through fn_lock_audit_tail / fn_append_audit (Data Model v1.3 §3.18), which is the §11.3 SELECT FOR UPDATE discipline made reusable. | Shantanu Chaudhary (with Claude Code) |
 | v1.3 | 2026-09-21 | Codex review round 2 (issue #9 findings 1–4; issue #10 findings 2, 6, 11, 12; PR #25 finding 7; PR #20 finding 8). No gate, key rule or Healer decision changes; what changes is who does each write and through what. (1) New §4.6: the **kernel** owns Phase 1 and Phase 2 (session and payment audit rows); the module owns its business row and idempotency ledger and is brought level by `reconcile()`. (2) Every audit write in this document goes through `fn_lock_audit_tail` / `fn_append_audit` (Data Model v1.4 §3.18); the code blocks that show `INSERT INTO audit_log` or lock "the latest audit row" are read that way, and a recovered payment passes the provider's execution time as `occurred_at`. (3) §4.5 crash scenario B now agrees with §6.4: NOT_FOUND inside 24 hours is resubmitted with the original key, not failed. (4) §5.3 collision query uses `intent_type = 'PAY_BILL'` and `supervisor_sessions.resource_key`. (5) §6.3 never reuses a `previous_hash` stored in a task payload. (6) §6.4 calls the module's `reconcile()` before Phase 2, resubmits through an `execute` dispatch with `recovery`, and keeps working when the paying user's account has since been deleted. (7) §11.3: `fsm_exit_state` is mapped (`SUCCESS`), not copied from the session state. Lock release is an UPDATE everywhere (Data Model §3.11). | Shantanu Chaudhary (with Claude Code; review by Codex) |
-| v1.4 | 2026-12-30 | Codex's targeted re-review of PR #30 (findings 1 and 3). (1) New §6.4.1, the resubmission gate: a queued resubmission is checked again at the moment it runs (session, payer, provider status, remaining provider window, consent for the exact purpose), and is closed without a send when any check says no. The original key and the original approval are kept. (2) New §4.7, the closing transaction: one procedure and one lock order for everything that takes a session out of EXECUTION; state is re-read after the locks, so a second completion writes nothing. (3) Elapsed time counts from `execution_started_at`, not from `updated_at`, which every Healer poll moves. (4) No provider call or module call happens while a database lock is held (§6.4). (5) The queue runs a `BILL_PAYMENT` task only when it is marked as a resubmission; the admin-review tasks of §4.4 use the same type and must never be sent. (6) §5.4 no longer aborts a session in EXECUTION. | Shantanu Chaudhary (with Claude Code; review by Codex) |
+| v1.4 | 2026-12-30 | Codex's targeted re-review of PR #30 (findings 1 and 3). (1) New §6.4.1, the resubmission gate: a queued resubmission is checked again at the moment it runs (session, payer, provider status, remaining provider window, consent for the exact purpose), and is closed without a send when any check says no. The original key and the original approval are kept. (2) New §4.7, the closing transaction: one procedure and one lock order for everything that takes a session out of EXECUTION; state is re-read after the locks, so a second completion writes nothing. (3) Elapsed time counts from `execution_started_at`, not from `updated_at`, which every Healer poll moves. (4) No provider call or module call happens while a database lock is held (§6.4). (5) The queue runs a `BILL_PAYMENT` task only when it is marked as a resubmission; the admin-review tasks of §4.4 use the same type and must never be sent. (6) §5.4 no longer aborts a session in EXECUTION. (7) Founder ruling of 2026-12-30 (register item 28): a payment that BBPS reports as PENDING is never moved to FAILED by elapsed time. After 4 hours the admin gets a critical alert; the session stays in EXECUTION and the biller stays locked until BBPS gives a definite answer or an admin overrides (§6.4, §7, §9.3, §11). `provider_seen_at` records that BBPS has known the payment, so a later NOT_FOUND cannot close or resend it. | Shantanu Chaudhary (with Claude Code; review by Codex) |
 
 > 📋 STATUS: HARDENED v1.1 — Architecture Frozen
 > This document specifies the complete financial transaction safety protocol for FamilyLifeOS v1.
@@ -35,7 +35,7 @@ _Payment execution protocol, two-phase commit, the Healer, zombie recovery, refu
 - **4. Two-Phase Commit Protocol** — Phase 1: payment execution • Phase 2: audit log + session update • Crash scenarios
 - **5. Idempotency Key Lifecycle** — Generation • Persistence timing • Collision detection • TTL • BBPS idempotency behaviour
 - **6. The Healer: Background Reconciliation Algorithm** — §6.1.1 Distributed lock • §6.1.2 Per-run cap (starvation prevention) • §6.1.3 System circuit breaker • P1 AUDIT_LOG_WRITE • P2 Zombies • Backoff schedule
-- **7. Zombie State Classification & Recovery Decision Tree** — Zombie definition • Classification by elapsed time • Auto-resolve vs escalate thresholds
+- **7. Zombie State Classification & Recovery Decision Tree** — Zombie definition • Classification by elapsed time • Auto-resolve vs escalate thresholds • §7.4 A payment that stays pending
 - **8. Refund Policy & Auto-Initiation Rules** — When auto-refund • When admin review • Refund tracking • BBPS refund limitations
 - **9. Concurrent Payment Prevention** — Resource lock protocol • Conflict response • Lock TTL • Deadlock prevention
 - **10. Financial Error Code Taxonomy** — FIN_001–FIN_015 • Retryable flag • User-facing message • Healer action
@@ -615,7 +615,8 @@ FROM supervisor_sessions s
 LEFT JOIN resource_lock r ON r.session_id = s.session_id
 WHERE s.fsm_state = 'EXECUTION'
   AND s.execution_started_at < NOW() - INTERVAL '5 minutes'   -- v1.4: was updated_at, which each poll moves
-  AND s.family_id != SYSTEM_FAMILY_UUID;  -- exclude system sessions
+  AND s.family_id != SYSTEM_FAMILY_UUID  -- exclude system sessions
+ORDER BY s.updated_at;   -- v1.4: least recently polled first, so long-pending payments cannot use up the cap of §6.1.2
 # v1.4: no FOR UPDATE. v1.3 held these row locks across the provider calls below, for every zombie at once.
 # This is only a list of candidates. Two Healer instances are kept apart by the Redis lock (§6.1.1) and, if that
 # fails, by the closing transaction (§4.7), which locks one session at a time and re-reads its state.
@@ -647,6 +648,8 @@ FOR each zombie_session:
       push_notification('❌ Payment could not be completed. Please try again.')
 
     CASE 'PENDING':
+      # v1.4: BBPS knows this payment. Written once, together with the reference if BBPS gave one (§7.4).
+      UPDATE supervisor_sessions SET provider_seen_at = COALESCE(provider_seen_at, NOW())
       # BBPS still processing — classify by elapsed time
       IF elapsed < 30_min:
         # Normal BBPS processing delay — wait and re-check next run
@@ -655,11 +658,17 @@ FOR each zombie_session:
         # Extended delay — alert Admin, keep waiting
         alert_admin(FIN_011, 'BBPS payment pending for ' + elapsed)
       ELIF elapsed >= 4_hours:
-        # BBPS SLA exceeded — Admin must take manual action
-        UPDATE supervisor_sessions SET fsm_state='FAILED',
-          session_notes='Zombie: BBPS PENDING exceeded 4-hour SLA'
-        alert_admin(CRITICAL: FIN_011, 'Manual resolution required')
-        push_notification('⚠ Payment timed out. Admin has been notified.')
+        # v1.4, founder ruling 2026-12-30: unknown is not failed. v1.3 set FAILED here, which freed the biller
+        # while BBPS could still complete the payment, so the same bill could be paid twice.
+        # The session stays in EXECUTION, the lock stays held, and polling continues.
+        alert_admin(CRITICAL: FIN_011, 'Payment still pending at BBPS. Please check it.')
+        push_notification('Your payment is still being processed. Please do not pay this bill again.')
+      # Alerts and the user message go out once per level; the critical alert repeats every 24 h (§7.4).
+
+    CASE 'NOT_FOUND' AND zombie_session.provider_seen_at IS NOT NULL:
+      # v1.4: BBPS has reported this payment before, so "not found" is a contradiction (for example an expired
+      # record), not proof that nothing was paid. No resubmission, no close. Admin decides (§7.4).
+      alert_admin(CRITICAL: FIN_011, 'BBPS no longer reports a payment it had accepted. Please check it.')
 
     CASE 'NOT_FOUND':
       # Key not found on BBPS — payment was never submitted (or BBPS status API is lagging).
@@ -709,6 +718,7 @@ A resubmission sends real money some minutes or hours after the user approved it
 ```text
 RESUBMIT(task)                                             not_after = execution_started_at + 23 h
   1. Session (plain read): fsm_state = 'EXECUTION' and the same key?       NO -> task 'succeeded', stop
+                           provider_seen_at IS NULL?                       NO -> task 'cancelled', no send, no close (§7.4)
   2. Provider status for the key:   NOT_FOUND            -> continue
                                     SUCCESS / FAILED / PENDING -> task 'cancelled'; act on the answer as in §6.4
                                     unreachable or KEY_REF_MISMATCH -> no send; session stays in EXECUTION; next run
@@ -733,7 +743,7 @@ RESUBMIT(task)                                             not_after = execution
 | When a check says no | The Healer does |
 |---|---|
 | `elapsed` < 30 min | Sends nothing, leaves the session in EXECUTION, looks again next run |
-| `elapsed` ≥ 30 min and step 2 of **this** run said NOT_FOUND | `reconcile(outcome='not_executed')`, which makes the key unusable in the module ledger, also when no ledger row existed (Module Registry §6.4, §6.7). Then `close_payment` (§4.7): `BILL_PAYMENT_ZOMBIE_FAILED`, details `reason` = `payer_deleted` \| `consent_ended` \| `window_closed`, session FAILED, lock released. The user, if still a member, is told: "This bill was not paid. Please start again if you still want to pay it." |
+| `elapsed` ≥ 30 min, step 2 of **this** run said NOT_FOUND, and `provider_seen_at` is NULL | `reconcile(outcome='not_executed')`, which makes the key unusable in the module ledger, also when no ledger row existed (Module Registry §6.4, §6.7). Then `close_payment` (§4.7): `BILL_PAYMENT_ZOMBIE_FAILED`, details `reason` = `payer_deleted` \| `consent_ended` \| `window_closed`, session FAILED, lock released. The user, if still a member, is told: "This bill was not paid. Please start again if you still want to pay it." |
 | `reconcile` fails or raises | Session stays in EXECUTION; admin alert |
 
 **Required tests** (simulator journal, injected clock). In each of the first six, no `POST /payment` is sent after the event: consent withdrawn after queueing; consent expired after queueing; payer deleted after queueing; task queued at 22 h 59 min and run at 23 h 01 min; the process stalled between steps 6 and 7 until `not_after`; the original request surfacing as SUCCESS between queueing and running (audited once). Then: consent provider unreachable, then back (one send, on the later run); a crash more than 60 seconds before the resubmission (it succeeds with a fresh `reverified_at`, where v1.3 failed with `MOD_CONSENT_STALE`); an admin-review `BILL_PAYMENT` task is never sent.
@@ -765,8 +775,8 @@ A zombie transaction is any supervisor_session with fsm_state = 'EXECUTION' whos
 |---|---|---|---|---|
 | 5–30 min | Fresh zombie | BBPS PENDING or SUCCESS | Poll BBPS. Act on response. Wait if PENDING. | No |
 | 30 min–4 hours | Extended zombie | BBPS PENDING or FAILED | Poll BBPS. Alert Admin. Continue polling every 5 min. | Yes — High priority |
-| >4 hours | Critical zombie | BBPS timeout / FAILED | Mark FAILED. Critical Admin alert. Stop polling. | Yes — Critical alert |
-| >48 hours | Expired zombie | BBPS records expired | failed_permanent in queue. Manual reconciliation required. | Yes — Emergency escalation |
+| >4 hours | Critical zombie | BBPS PENDING | v1.4: stays in EXECUTION, lock held. Critical Admin alert. Keep polling (§7.4). | Yes — Critical alert, repeated every 24 h |
+| >48 hours | Expired zombie | BBPS records may have expired | v1.4: the session still stays in EXECUTION; time closes nothing. Manual reconciliation through §11.3. | Yes — Emergency escalation |
 
 ### 7.3 Full Decision Tree
 
@@ -785,9 +795,11 @@ Is fsm_state = 'EXECUTION' AND execution_started_at < NOW() - 5 min?
     │   ├── PENDING →
     │   │   ├── elapsed < 30 min  → Wait. Healer re-checks in 5 min.
     │   │   ├── elapsed 30–240 min → Alert Admin (High). Keep polling.
-    │   │   └── elapsed > 240 min  → Mark FAILED. Alert Admin (Critical).
+    │   │   └── elapsed > 240 min  → Alert Admin (Critical). Stay in EXECUTION, lock held, keep polling.
     │   │
-    │   ├── NOT_FOUND →
+    │   ├── NOT_FOUND, provider_seen_at set → Alert Admin (Critical). No resend, no close (§7.4).
+    │   │
+    │   ├── NOT_FOUND, never seen by BBPS →
     │   │   ├── elapsed < 23 hours → Queue resubmission (same idempotency_key); the gate of §6.4.1
     │   │   │                        decides when it runs: send, wait, or close without a send.
     │   │   └── elapsed ≥ 23 hours → Close without a send (§6.4.1). Notify user to retry fresh.
@@ -800,6 +812,20 @@ Is fsm_state = 'EXECUTION' AND execution_started_at < NOW() - 5 min?
         ├── Lock held, session FAILED → Release lock now.
         └── Lock held, session SUCCESS_CONFIRMATION → Release lock now (stale).
 ```
+
+### 7.4 A payment that stays pending (v1.4)
+
+Founder ruling, 2026-12-30: **keep it open and alert the admin.** Once BBPS has reported a payment, only three things close it: BBPS says SUCCESS, BBPS says FAILED, or an admin overrides (§11.3). Elapsed time never does.
+
+- **What the family sees.** The biller stays locked: a new payment to it is refused with FIN_009. The payer and the admins see the payment as "being verified", not as failed. Other billers are not affected.
+- **`provider_seen_at`** (Data Model §3.7) is set the first time BBPS reports the payment, whether in the answer to the payment request (the module's `executed_unconfirmed` side effect then carries the BBPS reference, Module Registry §6.3) or to a status poll, and is never cleared. A NOT_FOUND after that is a contradiction and goes to the admin.
+- **Alerts.** High at 30 minutes, once. Critical at 4 hours, then once every 24 hours until the payment is closed. The payer gets one message at 4 hours.
+- **Polling** continues on every Healer run, least recently polled first, so that a few stuck payments cannot starve new ones (§6.1.2).
+- **A payer who has deleted their account.** The nightly purge waits for the payment to close (Data Model §7.1), so a payment that stays pending also delays the erasure. The critical alert says so when it applies; the admin override ends the wait.
+
+**The cost is accepted:** the biller stays blocked until somebody finds out what happened. A blocked biller can be undone; a second payment may not be.
+
+**Required tests** (injected clock, a payment that stays pending): at 4 h, 24 h and 49 h the session is in EXECUTION, the lock is held, a second payment to the biller gets FIN_009, and no closing audit row exists; SUCCESS after 5 h closes it with exactly one `BILL_PAYMENT_EXECUTED`; PENDING and then NOT_FOUND at 1 h and at 24 h sends nothing and closes nothing; an admin override to FAILED closes it once and frees the biller; the critical alert is sent once per 24 h, not once per run.
 
 ## 8. Refund Policy & Auto-Initiation Rules
 
@@ -887,7 +913,7 @@ IF rows_affected == 0:
 - Active resource locks older than 30 minutes are considered stale (normal payment takes <30 seconds)
 - Healer checks for stale locks on every run: SELECT * FROM resource_lock WHERE acquired_at < NOW() - INTERVAL '30 min' AND released_at IS NULL
 - If the associated session is in SUCCESS_CONFIRMATION, FAILED, or ABORTED: release the stale lock immediately
-- If the associated session is in EXECUTION: this is a zombie — process via §6.4 zombie recovery before releasing
+- If the associated session is in EXECUTION: this is a zombie — process via §6.4 zombie recovery before releasing. v1.4: the lock is held for as long as the session is in EXECUTION, however old it is (§7.4)
 - Alert Admin if stale lock detected, regardless of resolution outcome
 
 ### 9.4 What Is and Is Not Locked
@@ -945,10 +971,10 @@ Most failure scenarios are handled automatically by the Healer. Admin interventi
 | Trigger | Alert Level | Information Provided to Admin | Admin Actions Available |
 |---|---|---|---|
 | FIN_012: Debit confirmed, no BBPS ACK | 🔴 Critical | session_id, idempotency_key, transaction_ref_id (if known), amount, biller, timestamp, bank statement screenshot link | 1. Submit BBPS dispute with provided refs<br>2. Contact bank for UPI dispute<br>3. Mark as 'Manually Resolved'<br>4. Override session status |
-| FIN_011: Zombie > 4 hours | 🔴 Critical | session_id, elapsed time, BBPS poll count, last BBPS response, idempotency_key | 1. Manually query BBPS portal<br>2. Mark session as FAILED or SUCCESS<br>3. Trigger Healer reconciliation |
+| FIN_011: Payment pending > 4 hours (v1.4: still open, biller locked) | 🔴 Critical | session_id, elapsed time, BBPS poll count, last BBPS response, idempotency_key | 1. Manually query BBPS portal and the bank statement<br>2. If the outcome is certain, override the session to SUCCESS or FAILED (§11.3)<br>3. Otherwise wait: the Healer keeps polling |
 | AUDIT_LOG_WRITE: failed_permanent (10 retries) | 🔴 Critical | session_id, payment details, BBPS confirmation, Healer retry log | 1. Manually insert audit log entry<br>2. Run hash chain verification after<br>3. Confirm chain integrity to Admin |
 | Stale resource lock > 30 min | 🟠 High | lock details, session status, acquiring user | 1. If session terminal: release lock<br>2. If zombie: trigger manual Healer run |
-| Healer: BBPS unreachable > 15 min (3 polls) | 🟠 High | BBPS endpoint status, affected session count | 1. Check BBPS status page<br>2. Decide whether to hold or abort affected sessions |
+| Healer: BBPS unreachable > 15 min (3 polls) | 🟠 High | BBPS endpoint status, affected session count | 1. Check BBPS status page<br>2. Hold affected sessions; override (§11.3) only one whose outcome is certain |
 
 ### 11.2 Admin Dashboard: Financial Safety View
 
@@ -1037,6 +1063,8 @@ notify_all_admins(family_id=$family_id,
 ```
 
 > ⚠ WARNING: The lock on the family's chain head (v1.4: taken after the session, task and resource-lock rows, §4.7) is what makes the hash chain safe under concurrency. Without it, a simultaneous Healer write could insert between our fetch and our INSERT, causing our entry to reference a now-stale previous_hash. The FOR UPDATE lock forces the Healer to wait until this transaction commits.
+
+> ⚠ v1.4, overriding a pending payment to FAILED. This frees the biller, and the Healer stops asking BBPS about the payment. If BBPS completes it afterwards, the bill can be paid twice and nobody is told. The dashboard therefore shows, before the passkey prompt, the last BBPS answer and its time, and this text: "BBPS may still complete this payment. Mark it as failed only if BBPS or your bank has confirmed that no money was taken." The reason text names that source.
 
 ## 12. Q&A
 
