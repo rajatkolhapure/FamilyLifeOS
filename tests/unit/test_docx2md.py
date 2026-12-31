@@ -75,9 +75,10 @@ def test_convert_preserves_headings_with_shift_code_tables_and_callouts(tmp_path
     )
     src = _write_docx(tmp_path / "sample.docx", body)
     md = docx2md.convert(str(src), shift=1)
+    lines = md.splitlines()
 
-    assert "# Doc Title" in md
-    assert "## Section" in md
+    assert "# Doc Title" in lines
+    assert "## Section" in lines
     assert "```python\ndef run(): pass\n```" in md
     assert "> Note text" in md
     assert "| A | B |\n|---|---|\n| 1\\|2 | 3 |" in md
@@ -88,6 +89,25 @@ def test_fix_toc_formats_numbered_entries_with_summary() -> None:
     fixed = docx2md.fix_toc(raw)
     assert "- **1. Overview** — First summary line" in fixed
     assert "# Next Section\nBody" in fixed
+
+
+def test_convert_applies_fix_toc(tmp_path: Path) -> None:
+    body = "".join(
+        [
+            _p("Table of Contents", style="Heading1"),
+            _p("1. Overview", bold=True),
+            _p("First summary line"),
+            _p("Next Section", style="Heading1"),
+            _p("Body"),
+        ]
+    )
+    src = _write_docx(tmp_path / "toc.docx", body)
+    md = docx2md.convert(str(src))
+    lines = md.splitlines()
+    assert "# Table of Contents" in lines
+    assert "- **1. Overview** — First summary line" in lines
+    assert "# Next Section" in lines
+    assert "Body" in lines
 
 
 def test_cli_requires_two_arguments_and_converts_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
